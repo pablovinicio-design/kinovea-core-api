@@ -171,4 +171,42 @@ public class VideoTrackerTests
         Assert.Equal(1, result.Code);
         Assert.Contains("Video not found", result.Err);
     }
+
+    private static TrackingRun SmallRun() => new(
+        "clip.mp4", 30.0, 100, 100,
+        new List<TrackSample>
+        {
+            new(0, 0.0, 10, 20, 1.0, true),
+            new(1, 1 / 30.0, 12, 24, 0.95, true),
+        });
+
+    [Fact]
+    public void TrcHasHeaderAndConvertedValues()
+    {
+        var calibration = new LineCalibration(new PointD(0, 0), new PointD(100, 0), 2.0, "m"); // 50 px per m
+        string trc = TrackingExport.ToTrc(SmallRun(), calibration, "Hip");
+
+        string[] lines = trc.Split('\n');
+        Assert.StartsWith("PathFileType\t4\t(X/Y/Z)\tclip.trc", lines[0]);
+        Assert.Equal("30\t30\t2\t1\tm\t30\t1\t2", lines[2]);
+        Assert.Equal("Frame#\tTime\tHip\t\t", lines[3]);
+        Assert.Equal("\t\tX1\tY1\tZ1", lines[4]);
+        Assert.Equal("1\t0\t0.2\t-0.4\t0", lines[6]);
+        Assert.Equal("2\t0.033333\t0.24\t-0.48\t0", lines[7]);
+    }
+
+    [Fact]
+    public void TrcRejectsUnitsOtherThanMetersOrMillimeters()
+    {
+        var calibration = new LineCalibration(new PointD(0, 0), new PointD(100, 0), 2.0, "cm");
+        Assert.Throws<ArgumentException>(() => TrackingExport.ToTrc(SmallRun(), calibration));
+    }
+
+    [Fact]
+    public void CliTrcWithoutCalibrationIsAUsageError()
+    {
+        var result = RunCli("track", "x.avi", "--point", "1,1", "--format", "trc");
+        Assert.Equal(2, result.Code);
+        Assert.Contains("--calib", result.Err);
+    }
 }

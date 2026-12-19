@@ -23,7 +23,7 @@ public static class CliRunner
           --calib x1,y1,x2,y2,length[,unit]
                                  calibrate from a segment of known length (default unit: m)
           --flip-y               with --calib, make calibrated Y grow upward
-          --format csv|json      output format (default csv)
+          --format csv|json|trc  output format (default csv); trc needs --calib in m or mm (Y up)
           --out FILE             write to a file instead of standard output
 
         Exit codes: 0 ok, 1 runtime error, 2 invalid usage.
@@ -105,8 +105,8 @@ public static class CliRunner
             throw new ArgumentException("A video file is required.");
         if (point is null)
             throw new ArgumentException("--point X,Y is required.");
-        if (format is not ("csv" or "json"))
-            throw new ArgumentException($"Unknown format '{format}'. Use csv or json.");
+        if (format is not ("csv" or "json" or "trc"))
+            throw new ArgumentException($"Unknown format '{format}'. Use csv, json or trc.");
 
         LineCalibration? calibration = calibText is null ? null : ParseCalibration(calibText);
 
@@ -119,11 +119,20 @@ public static class CliRunner
             SimilarityThreshold = threshold,
         };
 
+        if (format == "trc" && calibration is null)
+            throw new ArgumentException("--format trc needs --calib.");
+
         TrackingRun run = VideoTracker.Track(video, point.Value, startFrame, endFrame, parameters);
 
-        string text = format == "json"
-            ? TrackingExport.ToJson(run, calibration, flipY)
-            : TrackingExport.ToCsv(run, calibration, flipY);
+        string text = format switch
+        {
+            "json" => TrackingExport.ToJson(run, calibration, flipY),
+            "trc" => TrackingExport.ToTrc(
+                run,
+                calibration ?? throw new ArgumentException("--format trc needs --calib."),
+                flipY: true),
+            _ => TrackingExport.ToCsv(run, calibration, flipY),
+        };
 
         int lost = run.Samples.Count(s => !s.Matched);
         if (lost > 0)
