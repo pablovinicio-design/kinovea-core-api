@@ -189,13 +189,13 @@ public sealed class TemplateTracker : IDisposable
         using var simi = new Mat();
 
         Mat? currentMask = parameters.UseMask ? GetMask(tw, th) : null;
-        Cv2.MatchTemplate(roi, template, simi, TemplateMatchModes.CCoeffNormed, currentMask);
+        Cv2.MatchTemplate(roi, template!, simi, TemplateMatchModes.CCoeffNormed, currentMask);
         Cv2.MinMaxLoc(simi, out _, out double max, out _, out Point maxLoc);
 
         // The map may contain garbage near the edges when masking: retry without the mask.
         if (double.IsInfinity(max) || max > 1.0)
         {
-            Cv2.MatchTemplate(roi, template, simi, TemplateMatchModes.CCoeffNormed);
+            Cv2.MatchTemplate(roi, template!, simi, TemplateMatchModes.CCoeffNormed);
             Cv2.MinMaxLoc(simi, out _, out max, out _, out maxLoc);
         }
 

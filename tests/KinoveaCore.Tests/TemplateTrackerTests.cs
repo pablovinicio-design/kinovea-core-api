@@ -75,7 +75,11 @@ public class TemplateTrackerTests
         using var first = Frame(background, patch, px, py);
 
         using var shifted = new Mat();
-        using var affine = new Mat(2, 3, MatType.CV_64FC1, new double[] { 1, 0, 0.5, 0, 1, 0.5 });
+        using var affine = new Mat(2, 3, MatType.CV_64FC1, Scalar.All(0));
+        affine.Set(0, 0, 1.0);
+        affine.Set(0, 2, 0.5);
+        affine.Set(1, 1, 1.0);
+        affine.Set(1, 2, 0.5);
         Cv2.WarpAffine(first, shifted, affine, new Size(W, H), InterpolationFlags.Linear, BorderTypes.Replicate);
 
         var parameters = new TrackerParameters { BlockWidth = 24, BlockHeight = 24, SearchWidth = 60, SearchHeight = 60 };
