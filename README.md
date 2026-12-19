@@ -11,7 +11,8 @@ be used from scripts, notebooks and other software.
 
 ## Status
 
-Early planning. Nothing is built yet.
+Early development. The tracker, line calibration and a command line tool exist and are
+tested on synthetic data only. See `docs/STATUS.md` for the details and what is pending.
 
 ## Plan
 
