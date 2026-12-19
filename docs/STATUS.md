@@ -10,9 +10,9 @@ Notes for whoever continues this work (a person or another Claude session).
 | --- | --- | --- |
 | Line calibration (pixels to real units) | `src/KinoveaCore/LineCalibration.cs` | Done, unit tested. Original code, not a port. |
 | Template matching tracker | `src/KinoveaCore/Tracking/TemplateTracker.cs` | Ported from Kinovea's `TrackerTemplateMatching.cs`. Tested on synthetic images. |
-| Video tracking and export (CSV, JSON) | `src/KinoveaCore/Tracking/VideoTracker.cs`, `TrackingExport.cs` | In progress, see git log. |
-| Command line tool | `src/KinoveaCore.Cli` | In progress. `kinovea-core track <video> --point X,Y ...` |
-| REST API | not started | Planned on top of the library. |
+| Video tracking and export (CSV, JSON, TRC) | `src/KinoveaCore/Tracking/VideoTracker.cs`, `TrackingExport.cs` | Done, tested on synthetic video. TRC is single marker, 2D (Z = 0), units m or mm. |
+| Command line tool | `src/KinoveaCore.Cli` | Done. `kinovea-core track <video> --point X,Y [--format csv|json|trc] ...` |
+| REST API | `src/KinoveaCore.Api` | Minimal: `GET /health`, `POST /track` (multipart: `video`, `point`, optional `calib`, `format`, `startFrame`, `endFrame`, `block`, `search`, `threshold`, `flipY`). No authentication; listens on 127.0.0.1:5080 unless `ASPNETCORE_URLS` is set. Upload limit 200 MB. Tested with `WebApplicationFactory`. |
 
 CI: `.github/workflows/build.yml` builds and tests on Ubuntu and Windows for every push.
 
@@ -38,8 +38,8 @@ CI: `.github/workflows/build.yml` builds and tests on Ubuntu and Windows for eve
 ## Pending
 
 1. Compare tracker output with Kinovea on a real video (needs a Windows machine with Kinovea).
-2. TRC export (for OpenSim); a Python version exists in the author's separate toolkit.
-3. REST API (ASP.NET minimal API): upload a video, define points, return trajectories.
+2. REST API: authentication, several points per request, an async job model for long videos.
+3. TRC with several markers, and a check that OpenSim opens the files (not tried yet).
 4. Plane calibration, lens distortion, circle tracker (`TrackerCircle.cs` in Kinovea).
 5. Python helpers for reading Kinovea exports (JSON, CSV, KVA) to live under `tools/`.
 
@@ -48,6 +48,7 @@ CI: `.github/workflows/build.yml` builds and tests on Ubuntu and Windows for eve
 ```
 dotnet test tests/KinoveaCore.Tests/KinoveaCore.Tests.csproj
 dotnet run --project src/KinoveaCore.Cli -- track video.mp4 --point 320,240
+dotnet run --project src/KinoveaCore.Api   # then POST a video to http://127.0.0.1:5080/track
 ```
 
 ## Source of the algorithm
