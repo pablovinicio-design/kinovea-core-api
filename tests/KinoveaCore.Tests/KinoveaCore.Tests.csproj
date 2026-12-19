@@ -9,6 +9,7 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="8.0.11" />
     <PackageReference Include="xunit" Version="2.9.2" />
     <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
   </ItemGroup>
@@ -16,6 +17,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\KinoveaCore\KinoveaCore.csproj" />
     <ProjectReference Include="..\..\src\KinoveaCore.Cli\KinoveaCore.Cli.csproj" />
+    <ProjectReference Include="..\..\src\KinoveaCore.Api\KinoveaCore.Api.csproj" />
   </ItemGroup>
 
 </Project>
