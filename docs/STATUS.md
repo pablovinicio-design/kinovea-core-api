@@ -12,6 +12,7 @@ Notes for whoever continues this work (a person or another Claude session).
 | Template matching tracker | `src/KinoveaCore/Tracking/TemplateTracker.cs` | Ported from Kinovea's `TrackerTemplateMatching.cs`. Tested on synthetic images. |
 | Video tracking and export (CSV, JSON, TRC) | `src/KinoveaCore/Tracking/VideoTracker.cs`, `TrackingExport.cs` | Done, tested on synthetic video. TRC is single marker, 2D (Z = 0), units m or mm. |
 | Command line tool | `src/KinoveaCore.Cli` | Done. `kinovea-core track <video> --point X,Y [--format csv|json|trc] ...` |
+| Joint angles from video (Python) | `pose/` | CLI, local REST API (`/analyze`) and stdio MCP server. 17 tests with a fake detector. Run with the real MediaPipe model (install extra `detector`) on 6 short side-view clips; CLI, HTTP and MCP paths exercised. See `pose/README.md`. |
 | REST API | `src/KinoveaCore.Api` | Minimal: `GET /health`, `POST /track` (multipart: `video`, `point`, optional `calib`, `format`, `startFrame`, `endFrame`, `block`, `search`, `threshold`, `flipY`). No authentication; listens on 127.0.0.1:5080 unless `ASPNETCORE_URLS` is set. Upload limit 200 MB. Tested with `WebApplicationFactory`. |
 
 CI: `.github/workflows/build.yml` builds and tests on Ubuntu and Windows for every push.
@@ -33,7 +34,8 @@ CI: `.github/workflows/build.yml` builds and tests on Ubuntu and Windows for eve
 
 - Results were never compared with the Kinovea desktop application. Tests use synthetic
   images and synthetic videos only. The comparison needs Kinovea installed on Windows.
-- Nothing was run on real footage.
+- The C# tracker was never run on real footage. `pose/` was run on six short real clips, but its angles were not compared with Kinovea or any manual measurement (`jointpose compare` exists for that).
+- `pose/` is 2D and assumes a fixed side-view camera; leg identity (A/B) is by continuity only.
 
 ## Pending
 

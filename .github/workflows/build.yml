@@ -23,3 +23,16 @@ jobs:
         run: dotnet build tests/KinoveaCore.Tests/KinoveaCore.Tests.csproj --no-restore -c Release
       - name: Test
         run: dotnet test tests/KinoveaCore.Tests/KinoveaCore.Tests.csproj --no-build -c Release --logger "trx;LogFileName=results.trx"
+
+  pose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+      - name: Install
+        run: pip install -e "pose[test]"
+      - name: Test
+        working-directory: pose
+        run: python -m pytest -q

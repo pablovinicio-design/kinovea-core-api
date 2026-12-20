@@ -1,0 +1,60 @@
+"""Command line: ``python -m jointpose analyze VIDEO... --out DIR``."""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+from .core import analyze_video, compare_with_reference, to_csv, to_json, to_trc, write_overlay
+
+
+def _analyze(args) -> int:
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    summaries = []
+    for v in args.video:
+        v = Path(v)
+        an = analyze_video(v, max_frames=args.max_frames)
+        stem = v.stem.replace(" ", "_")
+        (out / f"{stem}_angles.csv").write_text(to_csv(an), encoding="utf-8")
+        (out / f"{stem}_angles.json").write_text(to_json(an), encoding="utf-8")
+        if args.meters_per_pixel:
+            (out / f"{stem}.trc").write_text(to_trc(an, args.meters_per_pixel, args.units), encoding="utf-8")
+        if args.overlay:
+            write_overlay(v, an, out / f"{stem}_overlay.mp4")
+        summaries.append(an.summary())
+        print(json.dumps(summaries[-1], ensure_ascii=False), flush=True)
+    (out / "summary.json").write_text(json.dumps(summaries, indent=1, ensure_ascii=False), encoding="utf-8")
+    return 0
+
+
+def _compare(args) -> int:
+    an = analyze_video(args.video, max_frames=args.max_frames)
+    ref = json.loads(Path(args.reference).read_text(encoding="utf-8"))
+    print(json.dumps(compare_with_reference(an, ref), indent=1, ensure_ascii=False))
+    return 0
+
+
+def main(argv=None) -> int:
+    p = argparse.ArgumentParser(prog="jointpose", description=__doc__)
+    sub = p.add_subparsers(dest="cmd", required=True)
+    a = sub.add_parser("analyze", help="detect the person and write angles (CSV, JSON, optional TRC and overlay)")
+    a.add_argument("video", nargs="+")
+    a.add_argument("--out", required=True)
+    a.add_argument("--meters-per-pixel", type=float, help="scale; enables TRC output")
+    a.add_argument("--units", choices=["m", "mm"], default="mm")
+    a.add_argument("--overlay", action="store_true", help="also write a video with the legs drawn on it")
+    a.add_argument("--max-frames", type=int)
+    a.set_defaults(fn=_analyze)
+    c = sub.add_parser("compare", help="compare with hand measurements: JSON list of {frame, knee_deg}")
+    c.add_argument("video")
+    c.add_argument("reference")
+    c.add_argument("--max-frames", type=int)
+    c.set_defaults(fn=_compare)
+    args = p.parse_args(argv)
+    return args.fn(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

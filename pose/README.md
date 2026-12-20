@@ -1,0 +1,66 @@
+# jointpose
+
+Joint angles (knees, trunk) from videos of a person running, using MediaPipe Pose.
+Part of this repository but independent from the C# core: it does not use Kinovea code.
+
+## Status
+
+- Unit and integration tests use a scripted fake detector. A real-model run was done on six
+  short clips of a runner filmed from the side (478x850, about 30 fps). The clips are not in
+  this repository because they show minors.
+- **The angles were NOT compared with Kinovea or any other reference.** Use
+  `jointpose compare` with measurements made by hand to quantify the difference.
+- Angles are 2D, in image space. They are valid only when the camera is fixed and sees the
+  runner from the side. With a moving camera, only angles and timing are usable, not
+  distances or speeds.
+- Legs are followed by continuity and called A and B. They are not identified as left or right.
+- A single frame with an implausible trunk angle (detector glitch) is dropped and reported.
+
+## Install
+
+```
+pip install -e "pose[detector,serve]"   # Python 3.10 to 3.12
+```
+
+## Command line
+
+```
+python -m jointpose analyze clip1.mp4 clip2.mp4 --out results [--overlay] [--meters-per-pixel 0.004 --units mm] [--max-frames N]
+python -m jointpose compare clip1.mp4 reference.json
+```
+
+`reference.json` is a list such as `[{"frame": 12, "knee_deg": 93.4}]`.
+Output per video: `<stem>_angles.csv`, `<stem>_angles.json`, optional `.trc` (needs a scale) and
+overlay video, plus `summary.json`.
+
+## Local REST API
+
+```
+uvicorn jointpose.api:app --host 127.0.0.1 --port 5090
+curl -F video=@clip.mp4 -F format=summary -F max_frames=30 localhost:5090/analyze
+```
+
+Formats: `json`, `summary`, `csv`, `trc`. No authentication: keep it on 127.0.0.1. Upload limit
+200 MB (`JOINTPOSE_MAX_UPLOAD_MB`).
+
+## MCP server (stdio)
+
+```
+JOINTPOSE_ROOTS=/path/to/videos python -m jointpose.mcp_server
+```
+
+Tools: `list_videos`, `analyze`, `get_angles`, `compare_with_manual`, `allowed_folders`.
+Only files inside the folders listed in `JOINTPOSE_ROOTS` (default: current directory) can be read
+or written; `..` and symlinks that leave those folders are refused.
+Claude Desktop entry: command `python`, args `["-m", "jointpose.mcp_server"]`, env `JOINTPOSE_ROOTS`.
+
+## Privacy
+
+Everything runs locally. Do not commit videos of students. Get the signed authorization of
+the representatives before using such footage outside your own computer.
+
+## Tests
+
+```
+cd pose && pytest
+```

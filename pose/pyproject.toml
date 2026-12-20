@@ -1,0 +1,17 @@
+[project]
+name = "jointpose"
+version = "0.1.0"
+description = "Joint angles from running videos (MediaPipe Pose), with CLI, local REST API and MCP server. Unofficial; not part of Kinovea."
+requires-python = ">=3.10"
+dependencies = ["numpy", "scipy", "opencv-python-headless"]
+
+[project.optional-dependencies]
+detector = ["mediapipe==0.10.21"]
+serve = ["fastapi", "uvicorn", "python-multipart", "mcp>=2.3"]
+test = ["pytest", "httpx", "fastapi", "python-multipart", "mcp>=2.3"]
+
+[tool.setuptools]
+packages = ["jointpose"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
