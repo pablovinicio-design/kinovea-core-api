@@ -9,6 +9,11 @@ user interface. This project aims to pull the useful, interface-free parts out
 and expose them as a library, a command line tool and an HTTP API, so they can
 be used from scripts, notebooks and other software.
 
+> **Experimental.** Everything here, including the REST API, the MCP server and the
+> `pose/` package, is an experiment built for a school project. Interfaces can change and
+> results are not validated against Kinovea. If you can improve it, go ahead: issues and
+> pull requests are welcome. See [Contributing](#contributing).
+
 ## Status
 
 Early development. The tracker, line calibration and a command line tool exist and are
@@ -27,6 +32,22 @@ tested on synthetic data only. See `docs/STATUS.md` for the details and what is 
 
 Python helpers for reading Kinovea exports (JSON, CSV, KVA), filtering,
 joint angles and TRC conversion are planned to live here as `tools/`.
+
+## Contributing
+
+Contributions of any size are welcome: bug reports, tests on real footage, a comparison
+with the Kinovea desktop application, better docs, or new features from the pending list in
+`docs/STATUS.md`.
+
+1. Open an issue to describe the problem or idea (optional for small fixes).
+2. Fork the repository, make the change on a branch and add tests where it makes sense.
+3. Run the tests: `dotnet test tests/KinoveaCore.Tests/KinoveaCore.Tests.csproj` for C#,
+   `cd pose && pytest` for Python.
+4. Open a pull request.
+
+Rules that keep the project healthy: files derived from Kinovea keep the original copyright
+header and list the changes; new code is GPL-2.0; do not claim results match Kinovea unless
+you compared them; do not commit videos of identifiable people without their consent.
 
 ## License
 

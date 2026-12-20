@@ -3,6 +3,9 @@
 Joint angles (knees, trunk) from videos of a person running, using MediaPipe Pose.
 Part of this repository but independent from the C# core: it does not use Kinovea code.
 
+> **Experimental.** This package is an experiment and its API can change. Improvements are
+> welcome: open an issue or a pull request in this repository.
+
 ## Status
 
 - Unit and integration tests use a scripted fake detector. A real-model run was done on six
