@@ -1,0 +1,56 @@
+import xml.etree.ElementTree as ET
+
+import numpy as np
+
+from jointpose.core import analyze_frames
+from jointpose.kva import to_kva
+from fakes import pose  # noqa: E402
+
+
+def _an(n=20, missing=()):
+    return analyze_frames([None if i in missing else pose(i) for i in range(n)], 30, 640, 480)
+
+
+def test_kva_is_well_formed_and_has_tracks_angles_and_bindings():
+    xml, info = to_kva(_an())
+    root = ET.fromstring(xml)
+    assert root.tag == "KinoveaVideoAnalysis"
+    assert root.findtext("ImageSize") == "640;480"
+    assert root.findtext("AverageTimeStampsPerFrame") == "1"
+    tracks = root.findall("Tracks/Track")
+    assert len(tracks) == 6
+    ids = {t.get("id") for t in tracks}
+    for t in tracks:
+        tps = t.findall("TrackPointList/TrackPoint")
+        assert int(t.find("TrackPointList").get("Count")) == len(tps) == 20
+        assert [int(tp.text.split(";")[2]) for tp in tps] == list(range(20))
+    angles = root.findall("Keyframes/Keyframe/Drawings/Angle")
+    assert len(angles) == 2
+    bound = root.findall("Trackability/TrackableDrawing")
+    assert {b.get("id") for b in bound} == {a.get("id") for a in angles}
+    for b in bound:
+        keys = {tp.get("key"): tp.findtext("TrackId") for tp in b.findall("TrackablePoint")}
+        assert set(keys) == {"o", "a", "b"} and set(keys.values()) <= ids
+    assert info["verified_in_kinovea"] is False
+
+
+def test_kva_track_points_match_detected_positions():
+    an = _an()
+    root = ET.fromstring(to_kva(an)[0])
+    knee_a = next(t for t in root.findall("Tracks/Track") if t.get("name") == "knee_A")
+    x, y, _, _ = knee_a.findall("TrackPointList/TrackPoint")[5].text.split(";")
+    assert np.allclose([float(x), float(y)], an.points["knee_A"][5], atol=0.01)
+
+
+def test_kva_interpolates_gaps_and_reports_them():
+    xml, info = to_kva(_an(missing={7, 8}))
+    assert info["tracks"]["knee_A"]["interpolated_frames"] == 2
+    root = ET.fromstring(xml)
+    t = next(t for t in root.findall("Tracks/Track") if t.get("name") == "knee_A")
+    assert len(t.findall("TrackPointList/TrackPoint")) == 20
+
+
+def test_kva_with_nobody_detected_has_no_drawings():
+    xml, info = to_kva(_an(n=5, missing=set(range(5))))
+    root = ET.fromstring(xml)
+    assert root.find("Tracks") is None and root.find("Keyframes") is None and info["tracks"] == {}

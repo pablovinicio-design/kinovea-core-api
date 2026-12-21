@@ -33,8 +33,19 @@ python -m jointpose compare clip1.mp4 reference.json
 ```
 
 `reference.json` is a list such as `[{"frame": 12, "knee_deg": 93.4}]`.
-Output per video: `<stem>_angles.csv`, `<stem>_angles.json`, optional `.trc` (needs a scale) and
+Output per video: `<stem>_angles.csv`, `<stem>_angles.json`, `<video name>.kva`, optional `.trc` (needs a scale) and
 overlay video, plus `summary.json`.
+
+## Kinovea pre-filled annotations (.kva)
+
+`analyze` also writes a Kinovea annotation file: one trajectory per joint (hip, knee, ankle of
+legs A and B, one point per frame) and a knee angle per leg bound to those trajectories. Open
+the video in Kinovea, load the .kva (File > Load annotations), and correct only the frames where
+a point is off by dragging it; Kinovea recomputes the angle. Gaps in the detection are filled by
+linear interpolation and counted per joint.
+
+**Not verified yet:** the file follows the Kinovea 2025 reader code but has not been opened in
+the desktop application. If the time origin was moved in Kinovea, points shift with it.
 
 ## Local REST API
 
@@ -43,7 +54,7 @@ uvicorn jointpose.api:app --host 127.0.0.1 --port 5090
 curl -F video=@clip.mp4 -F format=summary -F max_frames=30 localhost:5090/analyze
 ```
 
-Formats: `json`, `summary`, `csv`, `trc`. No authentication: keep it on 127.0.0.1. Upload limit
+Formats: `json`, `summary`, `csv`, `trc`, `kva`. No authentication: keep it on 127.0.0.1. Upload limit
 200 MB (`JOINTPOSE_MAX_UPLOAD_MB`).
 
 ## MCP server (stdio)

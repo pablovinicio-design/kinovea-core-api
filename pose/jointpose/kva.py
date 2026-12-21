@@ -1,0 +1,152 @@
+"""Export detected joints as a Kinovea annotation file (.kva).
+
+The goal is to give a person a head start in Kinovea: open the video, load the
+.kva, and every joint already has a trajectory (one point per frame). Kinovea
+lets you drag a trajectory point on any frame to correct it, so the work becomes
+"fix the frames that are wrong" instead of "mark every frame from scratch".
+
+What the file contains
+* One Kinovea trajectory ("Track") per joint: hip, knee and ankle of legs A and B.
+* One angle per leg (hip-knee-ankle) bound to those three trajectories, so
+  Kinovea recomputes the knee angle when a trajectory point is moved.
+
+Format notes, taken from the Kinovea source (MetadataSerializer.cs,
+DrawingTrack.cs, DrawingTracker.cs, Keyframe.cs, DrawingAngle.cs):
+* Times are written as frame numbers with AverageTimeStampsPerFrame = 1 and
+  TimeOrigin = 0. The file names no video, so Kinovea treats it as coming from
+  another video context and maps "frame N after the time origin" onto the
+  opened video. If the user has moved the time origin in Kinovea, the
+  trajectories are shifted by the same amount.
+* Gaps of missing detections inside a trajectory are filled by linear
+  interpolation, because a Kinovea trajectory has one point per frame.
+
+NOT VERIFIED: this file has not yet been opened in the Kinovea desktop
+application. Check it there before relying on it.
+"""
+from __future__ import annotations
+
+import uuid
+from xml.sax.saxutils import escape
+
+import numpy as np
+
+JOINTS = ("hip", "knee", "ankle")
+_COLORS = {"A": "255;230;80;60", "B": "255;40;140;230"}
+
+
+def _interp_run(xy: np.ndarray):
+    """Return (first, last, filled array, number of filled frames) or None if empty."""
+    ok = ~np.isnan(xy).any(axis=1)
+    idx = np.flatnonzero(ok)
+    if idx.size == 0:
+        return None
+    first, last = int(idx[0]), int(idx[-1])
+    frames = np.arange(first, last + 1)
+    filled = np.column_stack([np.interp(frames, idx, xy[idx, k]) for k in (0, 1)])
+    return first, last, filled, int((~ok[first:last + 1]).sum())
+
+
+def _f(v: float) -> str:
+    return f"{v:.2f}"
+
+
+def to_kva(an, name_prefix: str = "") -> tuple[str, dict]:
+    """Build the .kva XML for an Analysis. Returns (xml_text, info)."""
+    tracks_xml, track_ids, info = [], {}, {"tracks": {}, "angles": [], "verified_in_kinovea": False}
+    first_frame = None
+    for leg in ("A", "B"):
+        for j in JOINTS:
+            key = f"{j}_{leg}"
+            run = _interp_run(an.points[key])
+            if run is None:
+                continue
+            first, last, filled, n_filled = run
+            first_frame = first if first_frame is None else min(first_frame, first)
+            tid = str(uuid.uuid4())
+            track_ids[key] = tid
+            info["tracks"][key] = {"first_frame": first, "last_frame": last, "interpolated_frames": n_filled}
+            pts = "\n".join(
+                f"          <TrackPoint>{_f(x)};{_f(y)};{first + i};0</TrackPoint>"
+                for i, (x, y) in enumerate(filled))
+            tracks_xml.append(f"""    <Track id="{tid}" name="{escape(name_prefix + key)}">
+      <TimePosition>{first}</TimePosition>
+      <IsVisible>true</IsVisible>
+      <Visible>-1</Visible>
+      <Invisible>-1</Invisible>
+      <ExtraData>None</ExtraData>
+      <TrackPointList Count="{len(filled)}">
+{pts}
+      </TrackPointList>
+      <SeeFuture>false</SeeFuture>
+      <ShowTrackLabel>false</ShowTrackLabel>
+      <ShowKeyframeLabels>false</ShowKeyframeLabels>
+      <UseKeyframeColors>false</UseKeyframeColors>
+      <IsInteractiveTrack>true</IsInteractiveTrack>
+      <ShowRotationCircle>false</ShowRotationCircle>
+      <DrawingStyle>
+        <Color Key="color"><Value>{_COLORS[leg]}</Value></Color>
+      </DrawingStyle>
+    </Track>""")
+
+    angles_xml, trackability_xml = [], []
+    kf = 0 if first_frame is None else first_frame
+    for leg in ("A", "B"):
+        keys = {"o": f"knee_{leg}", "a": f"hip_{leg}", "b": f"ankle_{leg}"}
+        if not all(k in track_ids for k in keys.values()):
+            continue
+        pos = {}
+        for p, k in keys.items():
+            xy = an.points[k]
+            ok = np.flatnonzero(~np.isnan(xy).any(axis=1))
+            near = ok[np.argmin(np.abs(ok - kf))]
+            pos[p] = xy[near]
+        aid = str(uuid.uuid4())
+        info["angles"].append(f"knee_{leg}")
+        angles_xml.append(f"""        <Angle id="{aid}" name="{escape(name_prefix)}Knee {leg}">
+          <PointO>{_f(pos['o'][0])};{_f(pos['o'][1])}</PointO>
+          <PointA>{_f(pos['a'][0])};{_f(pos['a'][1])}</PointA>
+          <PointB>{_f(pos['b'][0])};{_f(pos['b'][1])}</PointB>
+          <ReferenceTimestamp>{kf}</ReferenceTimestamp>
+          <Signed>false</Signed>
+          <CCW>true</CCW>
+          <Supplementary>false</Supplementary>
+          <ShowCircle>true</ShowCircle>
+          <DrawingStyle>
+            <Color Key="line color"><Value>{_COLORS[leg]}</Value></Color>
+          </DrawingStyle>
+          <InfosFading>
+            <Enabled>true</Enabled>
+            <Frames>20</Frames>
+            <AlwaysVisible>true</AlwaysVisible>
+            <UseDefault>false</UseDefault>
+          </InfosFading>
+        </Angle>""")
+        tps = "\n".join(f"""      <TrackablePoint key="{p}">
+        <TrackId>{track_ids[k]}</TrackId>
+        <ReferenceTimestamp>{kf}</ReferenceTimestamp>
+        <ReferenceValue>{_f(pos[p][0])};{_f(pos[p][1])}</ReferenceValue>
+      </TrackablePoint>""" for p, k in keys.items())
+        trackability_xml.append(f"""    <TrackableDrawing id="{aid}" name="{escape(name_prefix)}Knee {leg}">
+{tps}
+    </TrackableDrawing>""")
+
+    parts = [
+        '<?xml version="1.0" encoding="utf-8"?>',
+        "<KinoveaVideoAnalysis>",
+        "  <FormatVersion>2.1</FormatVersion>",
+        "  <Producer>jointpose (experimental, not Kinovea)</Producer>",
+        f"  <ImageSize>{an.width};{an.height}</ImageSize>",
+        "  <AverageTimeStampsPerFrame>1</AverageTimeStampsPerFrame>",
+        f"  <CaptureFramerate>{an.fps:.3f}</CaptureFramerate>",
+        "  <FirstTimeStamp>0</FirstTimeStamp>",
+        "  <TimeOrigin>0</TimeOrigin>",
+    ]
+    if angles_xml:
+        parts += ["  <Keyframes>", f"    <Keyframe id=\"{uuid.uuid4()}\">", f"      <Timestamp>{kf}</Timestamp>",
+                  "      <Drawings>", *angles_xml, "      </Drawings>", "    </Keyframe>", "  </Keyframes>"]
+    if tracks_xml:
+        parts += ["  <Tracks>", *tracks_xml, "  </Tracks>"]
+    if trackability_xml:
+        parts += ["  <Trackability>", *trackability_xml, "  </Trackability>"]
+    parts.append("</KinoveaVideoAnalysis>")
+    return "\n".join(parts) + "\n", info

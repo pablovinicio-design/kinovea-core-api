@@ -52,6 +52,8 @@ def test_api_health_and_formats(video):
     r = c.post("/analyze", files={"video": ("clip.mp4", video.read_bytes(), "video/mp4")},
                data={"format": "trc", "meters_per_pixel": "0.001"})
     assert r.text.startswith("PathFileType\t4")
+    r = c.post("/analyze", files={"video": ("clip.mp4", video.read_bytes(), "video/mp4")}, data={"format": "kva"})
+    assert r.status_code == 200 and "<KinoveaVideoAnalysis>" in r.text
 
 
 def test_api_rejects_bad_requests(video):
@@ -80,6 +82,7 @@ def test_mcp_tools_in_memory(video, tmp_path, monkeypatch):
             assert not r.is_error
             s = r.structured_content["summary"]
             assert s["frames"] == 20 and s["validated_against_kinovea"] is False
+            assert any(f.endswith(".kva") for f in r.structured_content["files_written"])
             r = await c.call_tool("get_angles", {"angles_csv": str(tmp_path / "out" / "clip_one_angles.csv"), "step": 5})
             assert r.structured_content["returned"] == 4
             monkeypatch.setattr(mcp_server, "_DETECTOR", FakeDetector())

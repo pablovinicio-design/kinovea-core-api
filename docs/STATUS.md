@@ -36,6 +36,7 @@ CI: `.github/workflows/build.yml` builds and tests on Ubuntu and Windows for eve
   images and synthetic videos only. The comparison needs Kinovea installed on Windows.
 - The C# tracker was never run on real footage. `pose/` was run on six short real clips, but its angles were not compared with Kinovea or any manual measurement (`jointpose compare` exists for that).
 - `pose/` got a visual check only: skeleton overlays on 5 frames of one clip (runner about 100 px tall, motion blur) put the joints in plausible places and knee angles agreed with a by-eye reading within roughly 10 to 25 degrees. At that resolution a hand measurement in Kinovea has about the same error, so it would not be a usable reference. A real comparison needs higher resolution footage.
+- `pose/` writes a pre-filled Kinovea .kva (trajectories per joint, knee angles bound to them). Built from the Kinovea reader code and unit tested for structure; never opened in Kinovea yet. The old `kva.2.0.allinone.xsd` in the Kinovea repo is out of date with the current writer (element order), so it is not used for validation.
 - `pose/` is 2D and assumes a fixed side-view camera; leg identity (A/B) is by continuity only.
 
 ## Pending

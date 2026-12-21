@@ -16,6 +16,7 @@ from fastapi.responses import PlainTextResponse, Response
 
 from . import __version__
 from .core import analyze_video, to_csv, to_json, to_trc
+from .kva import to_kva
 from .paths import VIDEO_EXT
 
 MAX_UPLOAD_BYTES = int(os.environ.get("JOINTPOSE_MAX_UPLOAD_MB", "200")) * 1024 * 1024
@@ -43,8 +44,8 @@ def analyze(
     detector=Depends(get_detector),
 ):
     fmt = format.lower()
-    if fmt not in ("json", "summary", "csv", "trc"):
-        raise HTTPException(400, "format must be json, summary, csv or trc")
+    if fmt not in ("json", "summary", "csv", "trc", "kva"):
+        raise HTTPException(400, "format must be json, summary, csv, trc or kva")
     if fmt == "trc" and not meters_per_pixel:
         raise HTTPException(400, "trc needs meters_per_pixel")
     suffix = Path(video.filename or "v.mp4").suffix.lower()
@@ -67,6 +68,8 @@ def analyze(
         an.video = video.filename or an.video
         if fmt == "csv":
             return PlainTextResponse(to_csv(an), media_type="text/csv")
+        if fmt == "kva":
+            return Response(to_kva(an)[0], media_type="application/xml")
         if fmt == "trc":
             try:
                 return PlainTextResponse(to_trc(an, meters_per_pixel, units), media_type="text/plain")

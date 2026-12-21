@@ -16,6 +16,7 @@ import functools
 from mcp.server import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
+from .kva import to_kva
 from .core import analyze_video, compare_with_reference, to_csv, to_json, to_trc, write_overlay
 from .paths import VIDEO_EXT, allowed_roots, resolve_inside
 
@@ -53,7 +54,9 @@ def analyze(video_path: str, out_dir: str, meters_per_pixel: Optional[float] = N
             overlay: bool = False, max_frames: Optional[int] = None) -> dict[str, Any]:
     """Detect the person in a video and write knee and trunk angles per frame.
 
-    Writes <name>_angles.csv and <name>_angles.json into out_dir (plus a TRC file when
+    Writes <name>_angles.csv, <name>_angles.json and <name>.kva into out_dir. The .kva is a
+    Kinovea annotation file with one trajectory per joint and knee angles bound to them, so a
+    person can open it in Kinovea and correct only the wrong frames (plus a TRC file when
     meters_per_pixel is given, and an overlay video when overlay is true). Returns the
     summary, not the per-frame data; use get_angles for that.
 
@@ -67,6 +70,7 @@ def analyze(video_path: str, out_dir: str, meters_per_pixel: Optional[float] = N
     files = []
     (o / f"{stem}_angles.csv").write_text(to_csv(an), encoding="utf-8"); files.append(f"{stem}_angles.csv")
     (o / f"{stem}_angles.json").write_text(to_json(an), encoding="utf-8"); files.append(f"{stem}_angles.json")
+    (o / f"{v.stem}.kva").write_text(to_kva(an)[0], encoding="utf-8"); files.append(f"{v.stem}.kva")
     if meters_per_pixel:
         (o / f"{stem}.trc").write_text(to_trc(an, meters_per_pixel), encoding="utf-8"); files.append(f"{stem}.trc")
     if overlay:

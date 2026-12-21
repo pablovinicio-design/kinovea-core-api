@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 from .core import analyze_video, compare_with_reference, to_csv, to_json, to_trc, write_overlay
+from .kva import to_kva
 
 
 def _analyze(args) -> int:
@@ -21,6 +22,7 @@ def _analyze(args) -> int:
         (out / f"{stem}_angles.json").write_text(to_json(an), encoding="utf-8")
         if args.meters_per_pixel:
             (out / f"{stem}.trc").write_text(to_trc(an, args.meters_per_pixel, args.units), encoding="utf-8")
+        (out / f"{v.stem}.kva").write_text(to_kva(an)[0], encoding="utf-8")
         if args.overlay:
             write_overlay(v, an, out / f"{stem}_overlay.mp4")
         summaries.append(an.summary())
@@ -39,7 +41,7 @@ def _compare(args) -> int:
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(prog="jointpose", description=__doc__)
     sub = p.add_subparsers(dest="cmd", required=True)
-    a = sub.add_parser("analyze", help="detect the person and write angles (CSV, JSON, optional TRC and overlay)")
+    a = sub.add_parser("analyze", help="detect the person and write angles (CSV, JSON, Kinovea KVA, optional TRC and overlay)")
     a.add_argument("video", nargs="+")
     a.add_argument("--out", required=True)
     a.add_argument("--meters-per-pixel", type=float, help="scale; enables TRC output")
