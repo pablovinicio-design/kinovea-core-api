@@ -1,6 +1,7 @@
 # jointpose
 
-Joint angles (knees, trunk) from videos of a person running, using MediaPipe Pose.
+Whole-body joint angles, Kinovea annotations, GeoGebra commands and simple physics from video,
+using MediaPipe Pose. This is the core library and command line tool.
 Part of this repository but independent from the C# core: it does not use Kinovea code.
 
 > **Experimental.** This package is an experiment and its API can change. Improvements are
@@ -22,7 +23,7 @@ Part of this repository but independent from the C# core: it does not use Kinove
 ## Install
 
 ```
-pip install -e "pose[detector,serve]"   # Python 3.10 to 3.12
+pip install -e "pose[detector]"   # Python 3.10 to 3.12
 ```
 
 ## Command line
@@ -36,61 +37,48 @@ python -m jointpose compare clip1.mp4 reference.json
 Output per video: `<stem>_angles.csv`, `<stem>_angles.json`, `<video name>.kva`, optional `.trc` (needs a scale) and
 overlay video, plus `summary.json`.
 
-## Kinovea pre-filled annotations (.kva)
+## What it measures
 
-`analyze` also writes a Kinovea annotation file: one trajectory per joint (hip, knee, ankle of
-legs A and B, one point per frame) and a knee angle per leg bound to those trajectories. Open
-the video in Kinovea, load the .kva (File > Load annotations), and correct only the frames where
-a point is off by dragging it; Kinovea recomputes the angle. Gaps in the detection are filled by
-linear interpolation and counted per joint.
+Points (MediaPipe Pose): head (ears or nose), shoulders, elbows, wrists, hands, hips, knees,
+ankles, heels and toes, plus shoulder centre, hip centre and whole-body centre of mass. Arms and
+legs are followed by continuity and named A and B; arm A is not necessarily on the same side as leg A.
 
-**Not verified yet:** the file follows the Kinovea 2025 reader code but has not been opened in
-the desktop application. If the time origin was moved in Kinovea, points shift with it.
+Joint angles (interior, 180 = straight): neck, shoulders, elbows, wrists, hips, knees, ankles.
 
-## GeoGebra and simple physics
+Segments (Winter's table, adult values, approximate for children): head, trunk, upper arms,
+forearms, hands, thighs, shanks, feet. For each one, per frame: angle from the vertical, weight
+split along and across the segment (N), gravity torque about its proximal joint and moment arm,
+centre-of-mass speed and height, work of gravity since the previous frame (J). For the whole
+body: centre-of-mass speed, height, vertical velocity and work of gravity. Every joint angle also
+gets its angular velocity (deg/s).
 
-`analyze` also writes, per video:
+Body mass (32 kg) and height (1.38 m) default to reference values for 10-year-olds
+(`--body-mass`, `--height`). The scale is estimated from shank length = 0.246 x height unless
+`--meters-per-pixel` is given. The values used are written at the top of the physics CSV.
 
-- `<stem>_points.csv`: joint coordinates per frame (pixels, y axis up).
-- `<stem>_geogebra_frames.txt`: for every frame with a detection, one `Execute[{...}]` command.
-  Paste it into the GeoGebra Classic input bar to get that frame's skeleton: points, thigh and
-  shank segments, knee angles (`rodillaA`, `rodillaB`) and shank angle from the vertical (`phiA`, `phiB`).
-- `<stem>_geogebra_series.txt`: lists of (time, angle) points for graphing and fitting.
-- `<stem>_physics.csv`: per leg, knee angular velocity (deg/s), shank angle from the vertical,
-  shank weight split along and across the shank (N), gravity torque about the knee (N*m) and its
-  moment arm (m), knee and ankle speed (m/s), shank centre-of-mass height (m) and work of gravity
-  on the shank since the previous frame (J). Shank mass = 0.0465 x body mass, centre of mass at
-  0.433 of its length (Winter's adult tables; approximate for children). Body mass (32 kg) and
-  height (1.38 m) default to reference values for 10-year-olds (`--body-mass`, `--height`); the
-  scale is estimated from shank length = 0.246 x height unless `--meters-per-pixel` is given.
-  The values used are written at the top of the CSV.
+Not computed on purpose: ground reaction forces, muscle forces, joint reaction forces and
+mechanical efficiency. They need force plates or metabolic measurements.
 
-Not computed on purpose: ground reaction forces, muscle and joint forces. They need force plates
-or full inverse dynamics, which 2D phone video cannot support.
+## Output files (per video)
 
-MCP tools: `geogebra_frame(video_path, frame)` returns the command for one frame;
-`gravity_work(video_path, leg, frame1, frame2)` returns the work of gravity on a shank between two key frames.
+- `<stem>_angles.csv`, `<stem>_angles.json`: knee and trunk angles (the original output).
+- `<video name>.kva`: Kinovea annotations. One trajectory per point and every joint angle bound to
+  its three trajectories. Load it in Kinovea (File > Load annotations) and drag the points that
+  are off; Kinovea recomputes the angles. Gaps are filled by linear interpolation. **Not yet
+  opened in the Kinovea desktop application.**
+- `<stem>_points.csv`: coordinates of every point, pixels, y axis up.
+- `<stem>_geogebra_frames.txt`: one `Execute[{...}]` command per frame. Paste it into the GeoGebra
+  Classic input bar to draw that frame: points, segments and joint angles.
+- `<stem>_geogebra_series.txt`: (time, angle) lists for every joint, for graphs and fits.
+- `<stem>_physics.csv`: the physics table described above.
+- optional `.trc` (with `--meters-per-pixel`) and overlay video (`--overlay`).
 
-## Local REST API
+## REST API and MCP server
 
-```
-uvicorn jointpose.api:app --host 127.0.0.1 --port 5090
-curl -F video=@clip.mp4 -F format=summary -F max_frames=30 localhost:5090/analyze
-```
+They are separate packages that depend on this one:
 
-Formats: `json`, `summary`, `csv`, `trc`, `kva`. No authentication: keep it on 127.0.0.1. Upload limit
-200 MB (`JOINTPOSE_MAX_UPLOAD_MB`).
-
-## MCP server (stdio)
-
-```
-JOINTPOSE_ROOTS=/path/to/videos python -m jointpose.mcp_server
-```
-
-Tools: `list_videos`, `analyze`, `get_angles`, `geogebra_frame`, `gravity_work`, `compare_with_manual`, `allowed_folders`.
-Only files inside the folders listed in `JOINTPOSE_ROOTS` (default: current directory) can be read
-or written; `..` and symlinks that leave those folders are refused.
-Claude Desktop entry: command `python`, args `["-m", "jointpose.mcp_server"]`, env `JOINTPOSE_ROOTS`.
+- [`pose-api/`](../pose-api): local HTTP API.
+- [`pose-mcp/`](../pose-mcp): MCP server for AI clients.
 
 ## Privacy
 

@@ -24,15 +24,21 @@ jobs:
       - name: Test
         run: dotnet test tests/KinoveaCore.Tests/KinoveaCore.Tests.csproj --no-build -c Release --logger "trx;LogFileName=results.trx"
 
-  pose:
+  python:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [pose, pose-api, pose-mcp]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.10"
       - name: Install
-        run: pip install -e "pose[test]"
+        run: |
+          pip install -e pose
+          pip install -e "${{ matrix.package }}[test]"
       - name: Test
-        working-directory: pose
+        working-directory: ${{ matrix.package }}
         run: python -m pytest -q

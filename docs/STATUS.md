@@ -12,7 +12,7 @@ Notes for whoever continues this work (a person or another Claude session).
 | Template matching tracker | `src/KinoveaCore/Tracking/TemplateTracker.cs` | Ported from Kinovea's `TrackerTemplateMatching.cs`. Tested on synthetic images. |
 | Video tracking and export (CSV, JSON, TRC) | `src/KinoveaCore/Tracking/VideoTracker.cs`, `TrackingExport.cs` | Done, tested on synthetic video. TRC is single marker, 2D (Z = 0), units m or mm. |
 | Command line tool | `src/KinoveaCore.Cli` | Done. `kinovea-core track <video> --point X,Y [--format csv|json|trc] ...` |
-| Joint angles from video (Python) | `pose/` | CLI, local REST API (`/analyze`) and stdio MCP server. 17 tests with a fake detector. Run with the real MediaPipe model (install extra `detector`) on 6 short side-view clips; CLI, HTTP and MCP paths exercised. See `pose/README.md`. |
+| Joint angles from video (Python) | `pose/` (library and CLI), `pose-api/` (REST API), `pose-mcp/` (MCP server) | Three separate packages; the API and the MCP server depend on the library. Whole body: all joints, segments and simple physics. Tests use a fake detector. The knee-only version was run with the real MediaPipe model on 6 short side-view clips; the whole-body version has not been run on real footage yet. See `pose/README.md`. |
 | REST API | `src/KinoveaCore.Api` | Minimal: `GET /health`, `POST /track` (multipart: `video`, `point`, optional `calib`, `format`, `startFrame`, `endFrame`, `block`, `search`, `threshold`, `flipY`). No authentication; listens on 127.0.0.1:5080 unless `ASPNETCORE_URLS` is set. Upload limit 200 MB. Tested with `WebApplicationFactory`. |
 
 CI: `.github/workflows/build.yml` builds and tests on Ubuntu and Windows for every push.

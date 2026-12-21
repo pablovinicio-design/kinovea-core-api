@@ -1,0 +1,15 @@
+[project]
+name = "jointpose-api"
+version = "0.1.0"
+description = "Local REST API for jointpose (joint angles from video). Experimental; not part of Kinovea."
+requires-python = ">=3.10"
+dependencies = ["jointpose", "fastapi", "uvicorn", "python-multipart"]
+
+[project.optional-dependencies]
+test = ["pytest", "httpx"]
+
+[tool.setuptools]
+packages = ["jointpose_api"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

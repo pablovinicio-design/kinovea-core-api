@@ -172,6 +172,7 @@ class Analysis:
     points: dict                         # name -> (n, 2) array of pixel coords, NaN where missing
     swaps: int
     warnings: list = field(default_factory=list)
+    body: object = None                  # jointpose.body.Body, all landmarks and segments
     rejected_frames: list = field(default_factory=list)
 
     @property
@@ -239,6 +240,8 @@ def analyze_frames(poses: Sequence[Optional[dict]], fps: float, width: int, heig
     an = Analysis(video, float(fps), int(width), int(height), n, detected,
                   raw_a, ka, raw_b, kb, trunk, pts, swaps)
     an.rejected_frames = rejected
+    from .body import build_body
+    an.body = build_body(poses, fps, width, height)
     if rejected:
         an.warnings.append(f"Dropped {len(rejected)} frame(s) with an implausible trunk angle (detector glitch): {rejected}")
     if n and an.detection_rate < 0.8:
@@ -259,12 +262,12 @@ def mediapipe_detector(model_complexity: int = 1, min_detection_confidence: floa
 
     P = mp.solutions.pose
     L = P.PoseLandmark
-    ids = {
-        "shoulder_l": L.LEFT_SHOULDER, "shoulder_r": L.RIGHT_SHOULDER,
-        "hip_l": L.LEFT_HIP, "hip_r": L.RIGHT_HIP,
-        "knee_l": L.LEFT_KNEE, "knee_r": L.RIGHT_KNEE,
-        "ankle_l": L.LEFT_ANKLE, "ankle_r": L.RIGHT_ANKLE,
-    }
+    ids = {"nose": L.NOSE, "ear_l": L.LEFT_EAR, "ear_r": L.RIGHT_EAR}
+    for name, mp_name in (("shoulder", "SHOULDER"), ("elbow", "ELBOW"), ("wrist", "WRIST"),
+                          ("index", "INDEX"), ("hip", "HIP"), ("knee", "KNEE"), ("ankle", "ANKLE"),
+                          ("heel", "HEEL"), ("foot_index", "FOOT_INDEX")):
+        ids[f"{name}_l"] = getattr(L, f"LEFT_{mp_name}")
+        ids[f"{name}_r"] = getattr(L, f"RIGHT_{mp_name}")
     pose = P.Pose(static_image_mode=True, model_complexity=model_complexity,
                   min_detection_confidence=min_detection_confidence)
 

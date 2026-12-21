@@ -1,0 +1,18 @@
+[project]
+name = "jointpose-mcp"
+version = "0.1.0"
+description = "MCP server for jointpose (joint angles from video). Experimental; not part of Kinovea."
+requires-python = ">=3.10"
+dependencies = ["jointpose", "mcp>=2.3"]
+
+[project.optional-dependencies]
+test = ["pytest"]
+
+[project.scripts]
+jointpose-mcp = "jointpose_mcp.server:main"
+
+[tool.setuptools]
+packages = ["jointpose_mcp"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

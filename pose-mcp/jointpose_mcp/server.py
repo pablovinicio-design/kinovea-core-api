@@ -1,6 +1,6 @@
 """MCP server (stdio) so an AI client can analyse videos on this computer.
 
-Run: ``python -m jointpose.mcp_server``. Set ``JOINTPOSE_ROOTS`` to the folders
+Run: ``python -m jointpose_mcp``. Set ``JOINTPOSE_ROOTS`` to the folders
 the tools may touch (videos in, results out). Tools never return video frames,
 only numbers, and everything runs locally.
 """
@@ -16,10 +16,10 @@ import functools
 from mcp.server import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
-from .kva import to_kva
-from .geogebra import ggb_frame, ggb_series, gravity_work_between, physics_csv, points_csv
-from .core import analyze_video, compare_with_reference, to_csv, to_json, to_trc, write_overlay
-from .paths import VIDEO_EXT, allowed_roots, resolve_inside
+from jointpose.kva import to_kva
+from jointpose.geogebra import ggb_frame, ggb_series, gravity_work_between, physics_csv, points_csv
+from jointpose.core import analyze_video, compare_with_reference, to_csv, to_json, to_trc, write_overlay
+from jointpose.paths import VIDEO_EXT, allowed_roots, resolve_inside
 
 mcp = MCPServer("jointpose")
 
@@ -54,7 +54,7 @@ def list_videos(folder: str) -> list[dict[str, Any]]:
 def analyze(video_path: str, out_dir: str, meters_per_pixel: Optional[float] = None,
             overlay: bool = False, max_frames: Optional[int] = None,
             body_mass_kg: float = 32.0, height_m: float = 1.38) -> dict[str, Any]:
-    """Detect the person in a video and write knee and trunk angles per frame.
+    """Detect the person in a video and write the whole-body analysis.
 
     Writes <name>_angles.csv, <name>_angles.json and <name>.kva into out_dir. The .kva is a
     Kinovea annotation file with one trajectory per joint and knee angles bound to them, so a
@@ -97,14 +97,17 @@ def geogebra_frame(video_path: str, frame: int, meters_per_pixel: Optional[float
 
 @mcp.tool()
 @_friendly
-def gravity_work(video_path: str, leg: str, frame1: int, frame2: int, body_mass_kg: float = 32.0,
+def gravity_work(video_path: str, segment: str, frame1: int, frame2: int, body_mass_kg: float = 32.0,
                  height_m: float = 1.38, meters_per_pixel: Optional[float] = None) -> dict[str, Any]:
-    """Work done by gravity on one shank (leg "A" or "B") between two key frames, W = -m g (h2 - h1).
-    Body mass and height default to reference values for 10-year-olds; the scale is estimated from
-    the shank length unless meters_per_pixel is given."""
+    """Work done by gravity on a body segment between two key frames, W = -m g (h2 - h1).
+
+    segment: "body" (whole body), "head", "trunk", or upperarm_A/B, forearm_A/B, hand_A/B,
+    thigh_A/B, shank_A/B, foot_A/B. Body mass and height default to reference values for
+    10-year-olds; the scale is estimated from the shank length unless meters_per_pixel is given.
+    """
     v = resolve_inside(video_path)
     an = analyze_video(v, detector=_DETECTOR, max_frames=max(frame1, frame2) + 2)
-    return gravity_work_between(an, leg.upper(), frame1, frame2, body_mass_kg=body_mass_kg,
+    return gravity_work_between(an, segment, frame1, frame2, body_mass_kg=body_mass_kg,
                                 height_m=height_m, meters_per_pixel=meters_per_pixel)
 
 

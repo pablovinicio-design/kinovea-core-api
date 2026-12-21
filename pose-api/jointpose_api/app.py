@@ -1,4 +1,4 @@
-"""Local HTTP API. ``uvicorn jointpose.api:app --host 127.0.0.1 --port 5090``.
+"""Local HTTP API. ``uvicorn jointpose_api.app:app --host 127.0.0.1 --port 5090``.
 
 No authentication: bind it to localhost only. Uploaded videos are written to a
 temporary file, analysed and deleted; nothing is kept.
@@ -14,10 +14,10 @@ from typing import Optional
 from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import PlainTextResponse, Response
 
-from . import __version__
-from .core import analyze_video, to_csv, to_json, to_trc
-from .kva import to_kva
-from .paths import VIDEO_EXT
+from jointpose import __version__
+from jointpose.core import analyze_video, to_csv, to_json, to_trc
+from jointpose.kva import to_kva
+from jointpose.paths import VIDEO_EXT
 
 MAX_UPLOAD_BYTES = int(os.environ.get("JOINTPOSE_MAX_UPLOAD_MB", "200")) * 1024 * 1024
 

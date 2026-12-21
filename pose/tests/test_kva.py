@@ -18,14 +18,14 @@ def test_kva_is_well_formed_and_has_tracks_angles_and_bindings():
     assert root.findtext("ImageSize") == "640;480"
     assert root.findtext("AverageTimeStampsPerFrame") == "1"
     tracks = root.findall("Tracks/Track")
-    assert len(tracks) == 6
+    assert len(tracks) == 22
     ids = {t.get("id") for t in tracks}
     for t in tracks:
         tps = t.findall("TrackPointList/TrackPoint")
         assert int(t.find("TrackPointList").get("Count")) == len(tps) == 20
         assert [int(tp.text.split(";")[2]) for tp in tps] == list(range(20))
     angles = root.findall("Keyframes/Keyframe/Drawings/Angle")
-    assert len(angles) == 2
+    assert len(angles) == 13
     bound = root.findall("Trackability/TrackableDrawing")
     assert {b.get("id") for b in bound} == {a.get("id") for a in angles}
     for b in bound:
@@ -37,16 +37,16 @@ def test_kva_is_well_formed_and_has_tracks_angles_and_bindings():
 def test_kva_track_points_match_detected_positions():
     an = _an()
     root = ET.fromstring(to_kva(an)[0])
-    knee_a = next(t for t in root.findall("Tracks/Track") if t.get("name") == "knee_A")
+    knee_a = next(t for t in root.findall("Tracks/Track") if t.get("name") == "RodillaA")
     x, y, _, _ = knee_a.findall("TrackPointList/TrackPoint")[5].text.split(";")
-    assert np.allclose([float(x), float(y)], an.points["knee_A"][5], atol=0.01)
+    assert np.allclose([float(x), float(y)], an.body.points["knee_A"][5], atol=0.01)
 
 
 def test_kva_interpolates_gaps_and_reports_them():
     xml, info = to_kva(_an(missing={7, 8}))
     assert info["tracks"]["knee_A"]["interpolated_frames"] == 2
     root = ET.fromstring(xml)
-    t = next(t for t in root.findall("Tracks/Track") if t.get("name") == "knee_A")
+    t = next(t for t in root.findall("Tracks/Track") if t.get("name") == "RodillaA")
     assert len(t.findall("TrackPointList/TrackPoint")) == 20
 
 

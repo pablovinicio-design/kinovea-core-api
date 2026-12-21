@@ -6,9 +6,12 @@ lets you drag a trajectory point on any frame to correct it, so the work becomes
 "fix the frames that are wrong" instead of "mark every frame from scratch".
 
 What the file contains
-* One Kinovea trajectory ("Track") per joint: hip, knee and ankle of legs A and B.
-* One angle per leg (hip-knee-ankle) bound to those three trajectories, so
-  Kinovea recomputes the knee angle when a trajectory point is moved.
+* One Kinovea trajectory ("Track") per point of the whole-body model: head,
+  shoulders, elbows, wrists, hands, hips, knees, ankles, heels, toes, and the
+  derived shoulder and hip centres and body centre of mass.
+* One angle per joint (neck, shoulders, elbows, wrists, hips, knees, ankles)
+  bound to the three trajectories that define it, so Kinovea recomputes the
+  angle when a trajectory point is moved.
 
 Format notes, taken from the Kinovea source (MetadataSerializer.cs,
 DrawingTrack.cs, DrawingTracker.cs, Keyframe.cs, DrawingAngle.cs):
@@ -30,8 +33,14 @@ from xml.sax.saxutils import escape
 
 import numpy as np
 
-JOINTS = ("hip", "knee", "ankle")
-_COLORS = {"A": "255;230;80;60", "B": "255;40;140;230"}
+from . import body as B
+from .geogebra import ANGLE_NAMES, DRAW_POINTS, POINT_NAMES, _ggb_name
+
+_COLORS = {"A": "255;230;80;60", "B": "255;40;140;230", "C": "255;250;200;40"}
+
+
+def _color(key: str) -> str:
+    return _COLORS.get(key[-1], _COLORS["C"]) if key.endswith(("_A", "_B")) else _COLORS["C"]
 
 
 def _interp_run(xy: np.ndarray):
@@ -54,10 +63,10 @@ def to_kva(an, name_prefix: str = "") -> tuple[str, dict]:
     """Build the .kva XML for an Analysis. Returns (xml_text, info)."""
     tracks_xml, track_ids, info = [], {}, {"tracks": {}, "angles": [], "verified_in_kinovea": False}
     first_frame = None
-    for leg in ("A", "B"):
-        for j in JOINTS:
-            key = f"{j}_{leg}"
-            run = _interp_run(an.points[key])
+    body = an.body
+    for key in DRAW_POINTS:
+        if True:
+            run = _interp_run(body.points[key])
             if run is None:
                 continue
             first, last, filled, n_filled = run
@@ -68,7 +77,7 @@ def to_kva(an, name_prefix: str = "") -> tuple[str, dict]:
             pts = "\n".join(
                 f"          <TrackPoint>{_f(x)};{_f(y)};{first + i};0</TrackPoint>"
                 for i, (x, y) in enumerate(filled))
-            tracks_xml.append(f"""    <Track id="{tid}" name="{escape(name_prefix + key)}">
+            tracks_xml.append(f"""    <Track id="{tid}" name="{escape(name_prefix + _ggb_name(key, POINT_NAMES))}">
       <TimePosition>{first}</TimePosition>
       <IsVisible>true</IsVisible>
       <Visible>-1</Visible>
@@ -84,25 +93,26 @@ def to_kva(an, name_prefix: str = "") -> tuple[str, dict]:
       <IsInteractiveTrack>true</IsInteractiveTrack>
       <ShowRotationCircle>false</ShowRotationCircle>
       <DrawingStyle>
-        <Color Key="color"><Value>{_COLORS[leg]}</Value></Color>
+        <Color Key="color"><Value>{_color(key)}</Value></Color>
       </DrawingStyle>
     </Track>""")
 
     angles_xml, trackability_xml = [], []
     kf = 0 if first_frame is None else first_frame
-    for leg in ("A", "B"):
-        keys = {"o": f"knee_{leg}", "a": f"hip_{leg}", "b": f"ankle_{leg}"}
+    for ang, (pa_, po_, pb_) in B.ANGLES.items():
+        keys = {"o": po_, "a": pa_, "b": pb_}
         if not all(k in track_ids for k in keys.values()):
             continue
+        label = _ggb_name(ang, ANGLE_NAMES)
         pos = {}
         for p, k in keys.items():
-            xy = an.points[k]
+            xy = body.points[k]
             ok = np.flatnonzero(~np.isnan(xy).any(axis=1))
             near = ok[np.argmin(np.abs(ok - kf))]
             pos[p] = xy[near]
         aid = str(uuid.uuid4())
-        info["angles"].append(f"knee_{leg}")
-        angles_xml.append(f"""        <Angle id="{aid}" name="{escape(name_prefix)}Knee {leg}">
+        info["angles"].append(ang)
+        angles_xml.append(f"""        <Angle id="{aid}" name="{escape(name_prefix + label)}">
           <PointO>{_f(pos['o'][0])};{_f(pos['o'][1])}</PointO>
           <PointA>{_f(pos['a'][0])};{_f(pos['a'][1])}</PointA>
           <PointB>{_f(pos['b'][0])};{_f(pos['b'][1])}</PointB>
@@ -112,7 +122,7 @@ def to_kva(an, name_prefix: str = "") -> tuple[str, dict]:
           <Supplementary>false</Supplementary>
           <ShowCircle>true</ShowCircle>
           <DrawingStyle>
-            <Color Key="line color"><Value>{_COLORS[leg]}</Value></Color>
+            <Color Key="line color"><Value>{_color(ang)}</Value></Color>
           </DrawingStyle>
           <InfosFading>
             <Enabled>true</Enabled>
@@ -126,7 +136,7 @@ def to_kva(an, name_prefix: str = "") -> tuple[str, dict]:
         <ReferenceTimestamp>{kf}</ReferenceTimestamp>
         <ReferenceValue>{_f(pos[p][0])};{_f(pos[p][1])}</ReferenceValue>
       </TrackablePoint>""" for p, k in keys.items())
-        trackability_xml.append(f"""    <TrackableDrawing id="{aid}" name="{escape(name_prefix)}Knee {leg}">
+        trackability_xml.append(f"""    <TrackableDrawing id="{aid}" name="{escape(name_prefix + label)}">
 {tps}
     </TrackableDrawing>""")
 
@@ -135,9 +145,9 @@ def to_kva(an, name_prefix: str = "") -> tuple[str, dict]:
         "<KinoveaVideoAnalysis>",
         "  <FormatVersion>2.1</FormatVersion>",
         "  <Producer>jointpose (experimental, not Kinovea)</Producer>",
-        f"  <ImageSize>{an.width};{an.height}</ImageSize>",
+        f"  <ImageSize>{body.width};{body.height}</ImageSize>",
         "  <AverageTimeStampsPerFrame>1</AverageTimeStampsPerFrame>",
-        f"  <CaptureFramerate>{an.fps:.3f}</CaptureFramerate>",
+        f"  <CaptureFramerate>{body.fps:.3f}</CaptureFramerate>",
         "  <FirstTimeStamp>0</FirstTimeStamp>",
         "  <TimeOrigin>0</TimeOrigin>",
     ]

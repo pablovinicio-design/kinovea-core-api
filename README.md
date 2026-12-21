@@ -10,7 +10,7 @@ and expose them as a library, a command line tool and an HTTP API, so they can
 be used from scripts, notebooks and other software.
 
 > **Experimental.** Everything here, including the REST API, the MCP server and the
-> `pose/` package, is an experiment built for a school project. Interfaces can change and
+> `pose/`, `pose-api/` and `pose-mcp/` packages, is an experiment built for a school project. Interfaces can change and
 > results are not validated against Kinovea. If you can improve it, go ahead: issues and
 > pull requests are welcome. See [Contributing](#contributing).
 
@@ -42,7 +42,7 @@ with the Kinovea desktop application, better docs, or new features from the pend
 1. Open an issue to describe the problem or idea (optional for small fixes).
 2. Fork the repository, make the change on a branch and add tests where it makes sense.
 3. Run the tests: `dotnet test tests/KinoveaCore.Tests/KinoveaCore.Tests.csproj` for C#,
-   `cd pose && pytest` for Python.
+   `cd pose && pytest` (and the same in `pose-api` and `pose-mcp`) for Python.
 4. Open a pull request.
 
 Rules that keep the project healthy: files derived from Kinovea keep the original copyright
