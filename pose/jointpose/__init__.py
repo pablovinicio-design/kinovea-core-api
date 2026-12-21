@@ -1,6 +1,6 @@
 """jointpose: joint angles from video using a pose estimator.
 
-Unofficial companion of kinovea-core-api. It is NOT part of Kinovea and its
+Unofficial companion of kinovea-core-toolkit. It is NOT part of Kinovea and its
 numbers have not been compared with the Kinovea desktop application.
 """
 

@@ -1,13 +1,20 @@
-# kinovea-core-api
+# kinovea-core-toolkit
 
-Unofficial headless core and REST API extracted from
+Unofficial toolkit around
 [Kinovea](https://github.com/Kinovea/Kinovea), the open-source video motion
 analysis application for Windows.
 
 Kinovea is a desktop program with no API: its analysis logic lives inside the
 user interface. This project aims to pull the useful, interface-free parts out
-and expose them as a library, a command line tool and an HTTP API, so they can
-be used from scripts, notebooks and other software.
+and expose them as libraries, command line tools, an HTTP API and an MCP server for AI
+clients, so they can be used from scripts, notebooks and other software.
+
+| Folder | What it is |
+| --- | --- |
+| `src/`, `tests/` | C# core: template tracker ported from Kinovea, calibration, CLI, REST API |
+| `pose/` | Python library and CLI: whole-body joint angles, Kinovea .kva, GeoGebra, simple physics |
+| `pose-api/` | Python REST API on top of `pose/` |
+| `pose-mcp/` | Python MCP server on top of `pose/` |
 
 > **Experimental.** Everything here, including the REST API, the MCP server and the
 > `pose/`, `pose-api/` and `pose-mcp/` packages, is an experiment built for a school project. Interfaces can change and

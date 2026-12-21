@@ -1,4 +1,4 @@
-# kinovea-core-api
+# kinovea-core-toolkit
 
 Unofficial headless core extracted from Kinovea (GPL-2.0). Read `docs/STATUS.md` first.
 
