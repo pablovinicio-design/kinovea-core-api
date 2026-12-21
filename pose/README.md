@@ -56,15 +56,20 @@ the desktop application. If the time origin was moved in Kinovea, points shift w
   Paste it into the GeoGebra Classic input bar to get that frame's skeleton: points, thigh and
   shank segments, knee angles (`rodillaA`, `rodillaB`) and shank angle from the vertical (`phiA`, `phiB`).
 - `<stem>_geogebra_series.txt`: lists of (time, angle) points for graphing and fitting.
-- `<stem>_physics.csv`: knee angular velocity (deg/s), shank angle from the vertical, and the
-  shank gravity torque about the knee normalised as `tau / (M g L) = 0.0465 * 0.433 * sin(phi)`
-  (Winter's adult anthropometric fractions; approximate for children). Multiply by body mass M,
-  g and shank length L to get N*m.
+- `<stem>_physics.csv`: per leg, knee angular velocity (deg/s), shank angle from the vertical,
+  shank weight split along and across the shank (N), gravity torque about the knee (N*m) and its
+  moment arm (m), knee and ankle speed (m/s), shank centre-of-mass height (m) and work of gravity
+  on the shank since the previous frame (J). Shank mass = 0.0465 x body mass, centre of mass at
+  0.433 of its length (Winter's adult tables; approximate for children). Body mass (32 kg) and
+  height (1.38 m) default to reference values for 10-year-olds (`--body-mass`, `--height`); the
+  scale is estimated from shank length = 0.246 x height unless `--meters-per-pixel` is given.
+  The values used are written at the top of the CSV.
 
 Not computed on purpose: ground reaction forces, muscle and joint forces. They need force plates
 or full inverse dynamics, which 2D phone video cannot support.
 
-MCP tool `geogebra_frame(video_path, frame)` returns the command for one frame.
+MCP tools: `geogebra_frame(video_path, frame)` returns the command for one frame;
+`gravity_work(video_path, leg, frame1, frame2)` returns the work of gravity on a shank between two key frames.
 
 ## Local REST API
 
@@ -82,7 +87,7 @@ Formats: `json`, `summary`, `csv`, `trc`, `kva`. No authentication: keep it on 1
 JOINTPOSE_ROOTS=/path/to/videos python -m jointpose.mcp_server
 ```
 
-Tools: `list_videos`, `analyze`, `get_angles`, `geogebra_frame`, `compare_with_manual`, `allowed_folders`.
+Tools: `list_videos`, `analyze`, `get_angles`, `geogebra_frame`, `gravity_work`, `compare_with_manual`, `allowed_folders`.
 Only files inside the folders listed in `JOINTPOSE_ROOTS` (default: current directory) can be read
 or written; `..` and symlinks that leave those folders are refused.
 Claude Desktop entry: command `python`, args `["-m", "jointpose.mcp_server"]`, env `JOINTPOSE_ROOTS`.

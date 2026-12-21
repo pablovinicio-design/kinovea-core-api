@@ -24,7 +24,7 @@ def _analyze(args) -> int:
         if args.meters_per_pixel:
             (out / f"{stem}.trc").write_text(to_trc(an, args.meters_per_pixel, args.units), encoding="utf-8")
         (out / f"{v.stem}.kva").write_text(to_kva(an)[0], encoding="utf-8")
-        _write_geogebra(out, stem, an)
+        _write_geogebra(out, stem, an, args.body_mass, args.height, args.meters_per_pixel)
         if args.overlay:
             write_overlay(v, an, out / f"{stem}_overlay.mp4")
         summaries.append(an.summary())
@@ -33,9 +33,9 @@ def _analyze(args) -> int:
     return 0
 
 
-def _write_geogebra(out, stem, an):
+def _write_geogebra(out, stem, an, body_mass=32.0, height=1.38, mpp=None):
     (out / f"{stem}_points.csv").write_text(points_csv(an), encoding="utf-8")
-    (out / f"{stem}_physics.csv").write_text(physics_csv(an), encoding="utf-8")
+    (out / f"{stem}_physics.csv").write_text(physics_csv(an, body_mass_kg=body_mass, height_m=height, meters_per_pixel=mpp), encoding="utf-8")
     (out / f"{stem}_geogebra_series.txt").write_text(ggb_series(an), encoding="utf-8")
     lines = []
     for i in range(an.n_frames):
@@ -62,6 +62,8 @@ def main(argv=None) -> int:
     a.add_argument("--units", choices=["m", "mm"], default="mm")
     a.add_argument("--overlay", action="store_true", help="also write a video with the legs drawn on it")
     a.add_argument("--max-frames", type=int)
+    a.add_argument("--body-mass", type=float, default=32.0, help="kg, for the physics table (default: reference 10-year-old)")
+    a.add_argument("--height", type=float, default=1.38, help="m, used to estimate the scale when --meters-per-pixel is not given")
     a.set_defaults(fn=_analyze)
     c = sub.add_parser("compare", help="compare with hand measurements: JSON list of {frame, knee_deg}")
     c.add_argument("video")

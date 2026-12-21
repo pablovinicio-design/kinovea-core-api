@@ -39,7 +39,7 @@ def test_ggb_frame_reproduces_knee_angles_and_shank_angle():
         env, ang = _eval(cmd)
         assert abs(ang["rodillaA"] - an.knee_a_raw[f]) < 0.05
         assert abs(ang["rodillaB"] - an.knee_b_raw[f]) < 0.05
-        rows = physics_rows(an)
+        rows, _ = physics_rows(an)
         assert abs(ang["phiA"] - rows[f]["shank_A_from_vertical_deg"]) < 0.1
         assert ang["rodillaA"] <= 180 and ang["phiA"] <= 180
 
@@ -62,8 +62,39 @@ def test_series_and_csvs():
     s = ggb_series(an)
     assert s.startswith("rodillaA_t={(0.0000,") and "tronco_t=" in s
     assert points_csv(an).splitlines()[0].startswith("frame,t_s,shoulder_mid_x")
-    rows = physics_rows(an)
+    rows, params = physics_rows(an)
     assert rows[0]["knee_A_angvel_deg_s"] is None and rows[5]["knee_A_angvel_deg_s"] is not None
-    phi = rows[5]["shank_A_from_vertical_deg"]
-    assert abs(rows[5]["shank_A_torque_over_MgL"] - 0.0465 * 0.433 * math.sin(math.radians(phi))) < 1e-4
-    assert physics_csv(an).count("\n") == 21
+    csv_text = physics_csv(an)
+    assert csv_text.startswith("# body_mass_kg: 32.0")
+    assert sum(1 for l in csv_text.splitlines() if not l.startswith("#")) == 21
+
+
+def test_physics_values_by_hand():
+    from jointpose.geogebra import gravity_work_between
+    an = _an()
+    mpp = 0.002
+    rows, p = physics_rows(an, body_mass_kg=40, meters_per_pixel=mpp)
+    W = 0.0465 * 40 * 9.81
+    i = 5
+    k, a = an.points["knee_A"][i], an.points["ankle_A"][i]
+    phi = math.degrees(math.atan2(abs(a[0] - k[0]), a[1] - k[1]))
+    L = float(np.linalg.norm(a - k)) * mpp
+    r = rows[i]
+    assert abs(r["shank_A_from_vertical_deg"] - phi) < 0.06
+    assert abs(r["shank_A_weight_perp_N"] - W * math.sin(math.radians(phi))) < 0.01
+    assert abs(r["shank_A_weight_along_N"] - W * math.cos(math.radians(phi))) < 0.01
+    assert abs(r["shank_A_torque_Nm"] - W * 0.433 * L * math.sin(math.radians(phi))) < 0.002
+    # speed of the knee: central difference
+    k0, k2 = an.points["knee_A"][i - 1], an.points["knee_A"][i + 1]
+    assert abs(r["knee_A_speed_m_s"] - np.linalg.norm(k2 - k0) * mpp * 30 / 2) < 0.002
+    # work of gravity between two frames equals -m g dh and matches the per-frame sum
+    w = gravity_work_between(an, "A", 2, 8, body_mass_kg=40, meters_per_pixel=mpp)
+    assert abs(w["work_J"] - sum(rows[j]["shank_A_gravity_work_J"] for j in range(3, 9))) < 0.002
+
+
+def test_scale_estimate_uses_shank_length():
+    from jointpose.geogebra import estimate_scale
+    an = _an()
+    d = np.linalg.norm(an.points["ankle_A"] - an.points["knee_A"], axis=1)
+    mpp = estimate_scale(an, height_m=1.5)
+    assert mpp is not None and 0.0001 < mpp < 0.01
