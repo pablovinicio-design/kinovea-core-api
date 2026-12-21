@@ -47,6 +47,25 @@ linear interpolation and counted per joint.
 **Not verified yet:** the file follows the Kinovea 2025 reader code but has not been opened in
 the desktop application. If the time origin was moved in Kinovea, points shift with it.
 
+## GeoGebra and simple physics
+
+`analyze` also writes, per video:
+
+- `<stem>_points.csv`: joint coordinates per frame (pixels, y axis up).
+- `<stem>_geogebra_frames.txt`: for every frame with a detection, one `Execute[{...}]` command.
+  Paste it into the GeoGebra Classic input bar to get that frame's skeleton: points, thigh and
+  shank segments, knee angles (`rodillaA`, `rodillaB`) and shank angle from the vertical (`phiA`, `phiB`).
+- `<stem>_geogebra_series.txt`: lists of (time, angle) points for graphing and fitting.
+- `<stem>_physics.csv`: knee angular velocity (deg/s), shank angle from the vertical, and the
+  shank gravity torque about the knee normalised as `tau / (M g L) = 0.0465 * 0.433 * sin(phi)`
+  (Winter's adult anthropometric fractions; approximate for children). Multiply by body mass M,
+  g and shank length L to get N*m.
+
+Not computed on purpose: ground reaction forces, muscle and joint forces. They need force plates
+or full inverse dynamics, which 2D phone video cannot support.
+
+MCP tool `geogebra_frame(video_path, frame)` returns the command for one frame.
+
 ## Local REST API
 
 ```
@@ -63,7 +82,7 @@ Formats: `json`, `summary`, `csv`, `trc`, `kva`. No authentication: keep it on 1
 JOINTPOSE_ROOTS=/path/to/videos python -m jointpose.mcp_server
 ```
 
-Tools: `list_videos`, `analyze`, `get_angles`, `compare_with_manual`, `allowed_folders`.
+Tools: `list_videos`, `analyze`, `get_angles`, `geogebra_frame`, `compare_with_manual`, `allowed_folders`.
 Only files inside the folders listed in `JOINTPOSE_ROOTS` (default: current directory) can be read
 or written; `..` and symlinks that leave those folders are refused.
 Claude Desktop entry: command `python`, args `["-m", "jointpose.mcp_server"]`, env `JOINTPOSE_ROOTS`.

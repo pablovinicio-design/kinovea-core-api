@@ -8,6 +8,7 @@ from pathlib import Path
 
 from .core import analyze_video, compare_with_reference, to_csv, to_json, to_trc, write_overlay
 from .kva import to_kva
+from .geogebra import ggb_frame, ggb_series, physics_csv, points_csv
 
 
 def _analyze(args) -> int:
@@ -23,12 +24,25 @@ def _analyze(args) -> int:
         if args.meters_per_pixel:
             (out / f"{stem}.trc").write_text(to_trc(an, args.meters_per_pixel, args.units), encoding="utf-8")
         (out / f"{v.stem}.kva").write_text(to_kva(an)[0], encoding="utf-8")
+        _write_geogebra(out, stem, an)
         if args.overlay:
             write_overlay(v, an, out / f"{stem}_overlay.mp4")
         summaries.append(an.summary())
         print(json.dumps(summaries[-1], ensure_ascii=False), flush=True)
     (out / "summary.json").write_text(json.dumps(summaries, indent=1, ensure_ascii=False), encoding="utf-8")
     return 0
+
+
+def _write_geogebra(out, stem, an):
+    (out / f"{stem}_points.csv").write_text(points_csv(an), encoding="utf-8")
+    (out / f"{stem}_physics.csv").write_text(physics_csv(an), encoding="utf-8")
+    (out / f"{stem}_geogebra_series.txt").write_text(ggb_series(an), encoding="utf-8")
+    lines = []
+    for i in range(an.n_frames):
+        if an.detected[i]:
+            cmd, note = ggb_frame(an, i)
+            lines.append(f"# {note}\n{cmd}\n")
+    (out / f"{stem}_geogebra_frames.txt").write_text("\n".join(lines), encoding="utf-8")
 
 
 def _compare(args) -> int:

@@ -75,7 +75,7 @@ def test_mcp_tools_in_memory(video, tmp_path, monkeypatch):
     async def run():
         async with Client(mcp_server.mcp) as c:
             names = {t.name for t in (await c.list_tools()).tools}
-            assert names == {"list_videos", "analyze", "get_angles", "compare_with_manual", "allowed_folders"}
+            assert names == {"list_videos", "analyze", "get_angles", "compare_with_manual", "allowed_folders", "geogebra_frame"}
             r = await c.call_tool("list_videos", {"folder": str(tmp_path)})
             assert "clip one.mp4" in json.dumps(r.structured_content)
             r = await c.call_tool("analyze", {"video_path": str(video), "out_dir": str(tmp_path / "out")})
@@ -83,6 +83,9 @@ def test_mcp_tools_in_memory(video, tmp_path, monkeypatch):
             s = r.structured_content["summary"]
             assert s["frames"] == 20 and s["validated_against_kinovea"] is False
             assert any(f.endswith(".kva") for f in r.structured_content["files_written"])
+            assert any(f.endswith("_physics.csv") for f in r.structured_content["files_written"])
+            r = await c.call_tool("geogebra_frame", {"video_path": str(video), "frame": 2})
+            assert not r.is_error and r.structured_content["command"].startswith("Execute[{")
             r = await c.call_tool("get_angles", {"angles_csv": str(tmp_path / "out" / "clip_one_angles.csv"), "step": 5})
             assert r.structured_content["returned"] == 4
             monkeypatch.setattr(mcp_server, "_DETECTOR", FakeDetector())

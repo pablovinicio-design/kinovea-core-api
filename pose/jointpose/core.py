@@ -229,6 +229,12 @@ def analyze_frames(poses: Sequence[Optional[dict]], fps: float, width: int, heig
                 arr[i] = v
         pts[name] = arr
 
+    sh = np.full((n, 2), np.nan)
+    for i, p in enumerate(poses):
+        if p is not None:
+            sh[i] = (np.asarray(p["shoulder_l"], float) + np.asarray(p["shoulder_r"], float)) / 2.0
+    pts["shoulder_mid"] = sh
+
     detected = np.array([p is not None for p in poses], dtype=bool)
     an = Analysis(video, float(fps), int(width), int(height), n, detected,
                   raw_a, ka, raw_b, kb, trunk, pts, swaps)

@@ -17,6 +17,7 @@ from mcp.server import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
 from .kva import to_kva
+from .geogebra import ggb_frame, ggb_series, physics_csv, points_csv
 from .core import analyze_video, compare_with_reference, to_csv, to_json, to_trc, write_overlay
 from .paths import VIDEO_EXT, allowed_roots, resolve_inside
 
@@ -71,11 +72,26 @@ def analyze(video_path: str, out_dir: str, meters_per_pixel: Optional[float] = N
     (o / f"{stem}_angles.csv").write_text(to_csv(an), encoding="utf-8"); files.append(f"{stem}_angles.csv")
     (o / f"{stem}_angles.json").write_text(to_json(an), encoding="utf-8"); files.append(f"{stem}_angles.json")
     (o / f"{v.stem}.kva").write_text(to_kva(an)[0], encoding="utf-8"); files.append(f"{v.stem}.kva")
+    (o / f"{stem}_points.csv").write_text(points_csv(an), encoding="utf-8"); files.append(f"{stem}_points.csv")
+    (o / f"{stem}_physics.csv").write_text(physics_csv(an), encoding="utf-8"); files.append(f"{stem}_physics.csv")
+    (o / f"{stem}_geogebra_series.txt").write_text(ggb_series(an), encoding="utf-8"); files.append(f"{stem}_geogebra_series.txt")
     if meters_per_pixel:
         (o / f"{stem}.trc").write_text(to_trc(an, meters_per_pixel), encoding="utf-8"); files.append(f"{stem}.trc")
     if overlay:
         write_overlay(v, an, o / f"{stem}_overlay.mp4"); files.append(f"{stem}_overlay.mp4")
     return {"summary": an.summary(), "files_written": files, "out_dir": str(o)}
+
+
+@mcp.tool()
+@_friendly
+def geogebra_frame(video_path: str, frame: int, meters_per_pixel: Optional[float] = None) -> dict[str, Any]:
+    """GeoGebra command that draws the skeleton of one frame (points, segments, knee angles,
+    shank angle from the vertical). Paste `command` into the GeoGebra Classic input bar.
+    Coordinates are pixels with y up, or metres if meters_per_pixel is given."""
+    v = resolve_inside(video_path)
+    an = analyze_video(v, detector=_DETECTOR, max_frames=frame + 1)
+    cmd, note = ggb_frame(an, frame, meters_per_pixel)
+    return {"command": cmd, "note": note, "validated_against_kinovea": False}
 
 
 @mcp.tool()
