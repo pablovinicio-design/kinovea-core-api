@@ -48,8 +48,8 @@ def test_kva_track_points_match_detected_positions():
 
 
 def test_kva_interpolates_gaps_and_reports_them():
-    xml, info = to_kva(_an(missing={7, 8}), style="edit")
-    assert info["tracks"]["knee_A"]["interpolated_frames"] == 2
+    xml, info = to_kva(_an(missing=set(range(7, 12))), style="edit")   # 5 frames: too long for smoothing
+    assert info["tracks"]["knee_A"]["interpolated_frames"] == 5
     root = ET.fromstring(xml)
     t = next(t for t in root.findall("Tracks/Track") if t.get("name") == "RodillaA")
     assert len(t.findall("TrackPointList/TrackPoint")) == 20

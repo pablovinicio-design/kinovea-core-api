@@ -55,7 +55,7 @@ def test_ggb_frame_y_axis_points_up_and_scale_applies():
 
 
 def test_ggb_frame_with_missing_person_lists_missing_points():
-    cmd, note = ggb_frame(_an(missing={3}), 3)
+    cmd, note = ggb_frame(_an(missing=set(range(3, 9))), 5)    # gaps longer than 3 frames stay empty
     assert "missing" in note and "Rodilla" not in cmd
 
 

@@ -55,6 +55,8 @@ Points (MediaPipe Pose): head (ears or nose), shoulders, elbows, wrists, hands, 
 ankles, heels and toes, plus shoulder centre, hip centre and whole-body centre of mass. Arms and
 legs are followed by continuity and named A and B; arm A is not necessarily on the same side as leg A.
 
+Point trajectories are cleaned before anything is computed: gaps of up to 3 frames are filled, one-frame spikes removed (median of 3) and the rest smoothed (Savitzky-Golay, 7 frames). The raw detector points are kept in `body.raw_points`.
+
 Joint angles (interior, 180 = straight): neck, shoulders, elbows, wrists, hips, knees, ankles.
 
 Segments (Winter's table, adult values, approximate for children): head, trunk, upper arms,

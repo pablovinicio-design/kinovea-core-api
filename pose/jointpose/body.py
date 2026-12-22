@@ -84,6 +84,8 @@ class Body:
     points: dict                       # name -> (n, 2) pixels, image coordinates (y down), NaN if missing
     angles: dict = field(default_factory=dict)   # name -> (n,) degrees
     swaps: dict = field(default_factory=dict)    # group -> frames with exchanged labels
+    raw_points: dict = field(default_factory=dict)  # detector output before smoothing
+    smoothed: bool = False
 
 
 def _get(p: dict, k: str):
@@ -129,9 +131,29 @@ def joint_angle_arrays(a: np.ndarray, o: np.ndarray, b: np.ndarray) -> np.ndarra
     return out
 
 
+def smooth_points(xy: np.ndarray, window: int = 7) -> np.ndarray:
+    """Clean a point trajectory: fill gaps of up to 3 frames, remove one-frame spikes
+    (median of 3), then Savitzky-Golay inside continuous runs. Gaps longer than 3 stay empty."""
+    from scipy.signal import medfilt
+    from .core import fill_gaps, smooth_segments
+    out = np.full_like(xy, np.nan)
+    for c in (0, 1):
+        x = fill_gaps(xy[:, c].astype(float), max_gap=3)
+        ok = ~np.isnan(x)
+        y = x.copy()
+        if ok.sum() >= 3:
+            y[ok] = medfilt(x[ok], 3)
+        out[:, c] = smooth_segments(y, window=window, order=2)
+    return out
+
+
 def build_body(poses: Sequence[Optional[dict]], fps: float, width: int, height: int,
-               leg_flags: Optional[list] = None) -> Body:
-    """Build the whole-body model. ``leg_flags`` lets callers reuse the leg identity from ``core``."""
+               leg_flags: Optional[list] = None, smooth: bool = True) -> Body:
+    """Build the whole-body model. ``leg_flags`` lets callers reuse the leg identity from ``core``.
+
+    With ``smooth`` (default) every point trajectory is cleaned with ``smooth_points`` before
+    angles and physics are computed; the detector's raw points are kept in ``body.raw_points``.
+    """
     n = len(poses)
     arm_flags, arm_swaps = _decide_swaps(poses, ("elbow", "wrist"))
     if leg_flags is None:
@@ -162,6 +184,9 @@ def build_body(poses: Sequence[Optional[dict]], fps: float, width: int, height: 
         ears = (pts["ear_l"] + pts["ear_r"]) / 2.0
     head = np.where(np.isnan(ears), pts["nose"], ears)
     pts["head"] = head
+    raw = {k: v.copy() for k, v in pts.items()}
+    if smooth and len(poses) >= 7:
+        pts = {k: smooth_points(v) for k, v in pts.items()}
     pts["shoulder_mid"] = (pts["shoulder_A"] + pts["shoulder_B"]) / 2.0
     pts["hip_mid"] = (pts["hip_A"] + pts["hip_B"]) / 2.0
 
@@ -169,6 +194,8 @@ def build_body(poses: Sequence[Optional[dict]], fps: float, width: int, height: 
     for name, (a, o, b) in ANGLES.items():
         body.angles[name] = joint_angle_arrays(pts[a], pts[o], pts[b])
     body.points["body_com"] = body_com(body)
+    body.raw_points = raw
+    body.smoothed = bool(smooth and len(poses) >= 7)
     return body
 
 
@@ -222,6 +249,7 @@ def physics(body: Body, body_mass_kg: float = DEFAULT_BODY_MASS_KG, height_m: fl
     params = {"body_mass_kg": body_mass_kg, "height_m": height_m, "meters_per_pixel": mpp,
               "scale_source": "given" if meters_per_pixel else "estimated from shank length = 0.246 x height",
               "g": G, "segment_table": "Winter (adult values, approximate for children)",
+              "points": "smoothed (gap fill <= 3 frames, median of 3, Savitzky-Golay 7)" if body.smoothed else "raw",
               "note": "Reference values, not measured. 2D, fixed side-view camera assumed. Not validated against Kinovea."}
     m_to = mpp if mpp else float("nan")
     # Heights are measured from the ground, taken as the lowest foot point seen in the clip.

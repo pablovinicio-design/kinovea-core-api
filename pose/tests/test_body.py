@@ -57,3 +57,14 @@ def test_rows_have_every_segment_and_angle():
         assert col in r, col
     assert params["scale_source"].startswith("estimated")
     assert estimate_scale(_an().body) is not None
+
+
+def test_smoothing_removes_a_one_frame_spike_and_keeps_raw():
+    from jointpose.body import build_body
+    poses = [pose(i) for i in range(30)]
+    bad = dict(poses[12]); bad["knee_l"] = bad["knee_l"] + np.array([40.0, 0.0])
+    poses[12] = bad
+    b = build_body(poses, 30, 640, 480)
+    clean = build_body([pose(i) for i in range(30)], 30, 640, 480)
+    assert abs(b.points["knee_A"][12, 0] - clean.points["knee_A"][12, 0]) < 5      # spike removed
+    assert abs(b.raw_points["knee_A"][12, 0] - clean.raw_points["knee_A"][12, 0]) > 30   # raw kept
