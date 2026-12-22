@@ -77,8 +77,11 @@ mechanical efficiency. They need force plates or metabolic measurements.
 
 ## GeoGebra file (`<stem>.ggb`)
 
-The joint coordinates measured in the video are the only data in the file. GeoGebra draws four
-key postures side by side as stick figures (each knee at its most bent and most extended); slider
+The joint coordinates measured in the video are the only data in the file. GeoGebra draws the
+phases of one stride side by side as stick figures: apoyo (support), transition, despegue
+(take-off), transition, vuelo (flight). The phases are estimated from the 2D points (without a
+support frame it starts at take-off; if no take-off is found, it shows each knee at its most bent
+and most extended). Slider
 `cuadro_k` is the video frame of figure k and can be moved to any other frame. Each figure stands
 on its own lowest ankle. GeoGebra computes everything else with formulas visible in its algebra
 view: the scale (0.246 x height / median shank length), each knee angle (drawn as an arc, and as
