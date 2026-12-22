@@ -54,10 +54,11 @@ def construction_commands(an, body_mass_kg: float = 32.0, height_m: float = 1.38
     # 2. Parameters the class can change.
     cmds += [f"n=Slider(1,{n},1)", f"masa={body_mass_kg}", f"estatura={height_m}", "g=9.81",
              "piernaPx=Median(Sequence(sqrt((Element(xRodillaA,k)-Element(xTobilloA,k))^2+(Element(yRodillaA,k)-Element(yTobilloA,k))^2),k,1,Length(t)))",
-             "escala=0.246*estatura/piernaPx"]
-    # 3. The skeleton at frame n, in metres.
+             "escala=0.246*estatura/piernaPx",
+             "suelo=Min(Join(yTobilloA,yTobilloB))"]
+    # 3. The skeleton at frame n, in metres, standing on y = 0 (the lowest ankle point is the ground).
     for name in POINTS:
-        cmds.append(f"{name}=escala*(Element(x{name},n),Element(y{name},n))")
+        cmds.append(f"{name}=escala*(Element(x{name},n),Element(y{name},n)-suelo)")
     for a, b in SEGMENTS:
         cmds.append(f"s{a}{b}=Segment({a},{b})")
     # 4. Mathematics. The angle-vs-time graph is drawn to the right of the body:
@@ -74,6 +75,7 @@ def construction_commands(an, body_mass_kg: float = 32.0, height_m: float = 1.38
         cmds.append(f"graficoRodilla{leg}=Sequence((xGrafico+Element(t,k),Element(listaRodilla{leg},k)/100),k,1,Length(t))")
         cmds.append(f"marcaRodilla{leg}=(xGrafico+Element(t,n),Element(listaRodilla{leg},n)/100)")
         cmds.append(f"razonCambio{leg}=(Element(listaRodilla{leg},n+1)-Element(listaRodilla{leg},n))/(Element(t,n+1)-Element(t,n))")
+    cmds.append('tituloGrafico=Text("Ángulo de rodilla vs tiempo (eje y = ángulo/100)",(xGrafico,1.95))')
     # 5. Physics of each shank (pierna).
     cmds += ["mPierna=0.0465*masa", "W=mPierna*g"]
     for leg in ("A", "B"):
@@ -105,6 +107,31 @@ def to_ggb_execute(an, **kw) -> str:
     return "Execute({" + ",".join('"' + c.replace('"', '""') + '"' for c in cmds) + "})"
 
 
+COLORS = {"A": (194, 65, 12), "B": (15, 118, 110), "body": (60, 60, 70)}
+
+
+def _style(label: str, exp: str) -> tuple[str, str]:
+    """(expression type attribute, element XML) for the objects worth drawing; others are hidden."""
+    leg = "A" if label.endswith("A") else "B" if label.endswith("B") else None
+    r, g, b = COLORS.get(leg, COLORS["body"])
+    if label in POINTS or label.startswith("CMpierna"):
+        size = 3 if label in POINTS else 4
+        return "point", (f'<element type="point" label="{label}"><show object="true" label="false"/>'
+                         f'<objColor r="{r}" g="{g}" b="{b}" alpha="0"/><pointSize val="{size}"/></element>')
+    if label.startswith("marcaRodilla"):
+        return "point", (f'<element type="point" label="{label}"><show object="true" label="false"/>'
+                         f'<objColor r="{r}" g="{g}" b="{b}" alpha="0"/><pointSize val="7"/></element>')
+    if exp.startswith("Segment("):
+        side = "A" if "A" in label[1:] else "B" if "B" in label[1:] else None
+        r, g, b = COLORS.get(side, COLORS["body"])
+        return "", (f'<element type="segment" label="{label}"><show object="true" label="false"/>'
+                    f'<objColor r="{r}" g="{g}" b="{b}" alpha="0"/><lineStyle thickness="7" type="0"/></element>')
+    if label.startswith("graficoRodilla"):
+        return "", (f'<element type="list" label="{label}"><show object="true" label="false"/>'
+                    f'<objColor r="{r}" g="{g}" b="{b}" alpha="0"/><pointSize val="2"/></element>')
+    return "", ""
+
+
 def _split(cmd: str) -> tuple[str, str]:
     label, exp = cmd.split("=", 1)
     return label, exp
@@ -122,6 +149,8 @@ def to_ggb_xml(an, **kw) -> str:
     escala = 0.246 * kw.get("height_m", 1.38) / float(np.median(d)) if d.size else 0.004
     xs = np.concatenate([body.points[k][:, 0] for k in POINTS.values()])
     ys = np.concatenate([body.height - body.points[k][:, 1] for k in POINTS.values()])
+    ground = np.nanmin(np.concatenate([body.height - body.points[k][:, 1] for k in ("ankle_A", "ankle_B")]))
+    ys = ys - ground
     x0, x1 = np.nanmin(xs) * escala - 0.3, np.nanmax(xs) * escala + 0.5 + n / body.fps + 0.3
     y0, y1 = min(0.0, np.nanmin(ys) * escala) - 0.2, max(1.9, np.nanmax(ys) * escala) + 0.2
     width, height = 900, 600
@@ -153,7 +182,11 @@ def to_ggb_xml(an, **kw) -> str:
 </element>
 """)
         else:
-            parts.append(f'<expression label="{label}" exp="{escape(exp, {chr(34): "&quot;"})}"/>\n')
+            typ, element = _style(label, exp)
+            type_attr = f' type="{typ}"' if typ else ""
+            parts.append(f'<expression label="{label}" exp="{escape(exp, {chr(34): "&quot;"})}"{type_attr}/>\n')
+            if element:
+                parts.append(element + "\n")
     parts.append("</construction>\n</geogebra>\n")
     return "".join(parts)
 
