@@ -6,7 +6,7 @@ definition the class can read, change and explain:
 
 * a few key postures (each knee most bent and most extended) are drawn side by side as stick
   figures; slider ``cuadro_k`` is the video frame of figure k, and each joint is
-  ``(escala Element(xRodillaA, cuadro_k) + dx_k, escala (Element(yRodillaA, cuadro_k) - suelo))``;
+  ``(escala Element(xRodillaA, cuadro_k) + dx_k, escala (Element(yRodillaA, cuadro_k) - suelo_k))``;
 * ``escala`` (metres per pixel) = 0.246 x ``estatura`` / median shank length in pixels
   (Winter: shank = 0.246 of body height), computed in GeoGebra with ``Median`` and ``Sequence``;
 * knee angle: drawn on the figure with ``Angle`` and computed as arccos of the dot product over
@@ -14,6 +14,7 @@ definition the class can read, change and explain:
 * rate of change = difference of angle over difference of time between consecutive figures;
 * shank weight ``W = 0.0465 masa g``, its components ``W cos(phi)`` and ``W sin(phi)``, the
   moment arm (horizontal distance from the shank centre of mass to the knee) and the torque;
+* each figure stands on its own lowest ankle (``suelo_k``), so the camera moving does not lift it;
 * work of gravity on the shank between consecutive figures: ``-m g (h2 - h1)``.
 
 ``construction_commands`` returns the commands in order. ``to_ggb_script`` joins them for
@@ -43,7 +44,7 @@ def _num_list(values) -> str:
                           for v in values) + "}"
 
 
-SPACING = 1.0          # metres between the figures on the plane
+SPACING = 1.5          # metres between the figures on the plane
 N_POSTURES = 4
 
 
@@ -91,7 +92,6 @@ def construction_commands(an, body_mass_kg: float = 32.0, height_m: float = 1.38
     cmds += [f"masa={body_mass_kg}", f"estatura={height_m}", "g=9.81",
              "piernaPx=Median(Sequence(sqrt((Element(xRodillaA,k)-Element(xTobilloA,k))^2+(Element(yRodillaA,k)-Element(yTobilloA,k))^2),k,1,Length(t)))",
              "escala=0.246*estatura/piernaPx",
-             "suelo=Min(Join(yTobilloA,yTobilloB))",
              "mPierna=0.0465*masa", "W=mPierna*g"]
     # 3. One figure per posture. cuadro_k (a slider) is the video frame; the figure stands on y = 0
     # and is moved sideways so that its hips sit at x = SPACING*(k-1).
@@ -99,8 +99,9 @@ def construction_commands(an, body_mass_kg: float = 32.0, height_m: float = 1.38
         c = f"cuadro_{k}"
         cmds.append(f"{c}=Slider(1,{n},1)")
         cmds.append(f"dx_{k}={SPACING * (k - 1):g}-escala*(Element(xCaderaA,{c})+Element(xCaderaB,{c}))/2")
+        cmds.append(f"suelo_{k}=Min(Element(yTobilloA,{c}),Element(yTobilloB,{c}))")
         for name in POINTS:
-            cmds.append(f"{name}_{k}=(escala*Element(x{name},{c})+dx_{k},escala*(Element(y{name},{c})-suelo))")
+            cmds.append(f"{name}_{k}=(escala*Element(x{name},{c})+dx_{k},escala*(Element(y{name},{c})-suelo_{k}))")
         for a, b in SEGMENTS:
             cmds.append(f"s{a}{b}_{k}=Segment({a}_{k},{b}_{k})")
         for leg in ("A", "B"):
@@ -115,9 +116,9 @@ def construction_commands(an, body_mass_kg: float = 32.0, height_m: float = 1.38
                 f"brazo{leg}_{k}=abs(x(CMpierna{leg}_{k})-x({R}))",
                 f"torque{leg}_{k}=W*brazo{leg}_{k}",
             ]
-        x0 = SPACING * (k - 1) - 0.4
-        cmds.append(f'titulo_{k}=Text("Postura {k}: cuadro "+{c}+",  t = "+Element(t,{c})+" s",({x0:g},-0.13))')
-        cmds.append(f'torques_{k}=Text("Torque pierna A: "+torqueA_{k}+" N·m,  B: "+torqueB_{k}+" N·m",({x0:g},-0.26))')
+        x0 = SPACING * (k - 1) - 0.45
+        cmds.append(f'titulo_{k}=Text("Postura {k}  (t = "+Element(t,{c})+" s)",({x0:g},-0.12))')
+        cmds.append(f'torques_{k}=Text("Torque A: "+torqueA_{k}+"  B: "+torqueB_{k}+" N·m",({x0:g},-0.24))')
     # 4. Between consecutive figures: rate of change of the knee angle and work of gravity on the shank.
     for k in range(1, len(frames)):
         j = k + 1
@@ -162,7 +163,7 @@ def _style(label: str, exp: str) -> tuple[str, str]:
                     f'<objColor r="{r}" g="{g}" b="{b}" alpha="0"/><lineStyle thickness="8" type="0"/></element>')
     if exp.startswith("Angle("):
         return "", (f'<element type="angle" label="{label}"><show object="true" label="true"/>{color}'
-                    f'<labelMode val="1"/><angleStyle val="1"/><arcSize val="30"/><lineStyle thickness="3" type="0"/></element>')
+                    f'<labelMode val="2"/><angleStyle val="1"/><arcSize val="30"/><lineStyle thickness="3" type="0"/></element>')
     if exp.startswith("Text("):
         return "", f'<element type="text" label="{label}"><show object="true" label="true"/><objColor r="40" g="40" b="40" alpha="0"/></element>'
     return "", ""
@@ -183,8 +184,9 @@ def to_ggb_xml(an, **kw) -> str:
     d = np.linalg.norm(kx - ky, axis=1)
     d = d[~np.isnan(d)]
     escala = 0.246 * kw.get("height_m", 1.38) / float(np.median(d)) if d.size else 0.004
-    ground = np.nanmin(np.concatenate([body.height - body.points[k][:, 1] for k in ("ankle_A", "ankle_B")]))
-    top = np.nanmax(body.height - body.points["head"][:, 1]) - ground
+    tops = [(body.height - body.points["head"][f, 1]) - min(body.height - body.points["ankle_A"][f, 1],
+                                                               body.height - body.points["ankle_B"][f, 1]) for f in frames]
+    top = max(tops) if tops else 1.0
     x0, x1 = -0.7, SPACING * max(len(frames) - 1, 0) + 0.7
     y0, y1 = -0.4, max(1.0, top * escala) + 0.45
     width, height = 1000, 620
@@ -197,7 +199,7 @@ def to_ggb_xml(an, **kw) -> str:
 \t<evSettings axes="true" grid="true" gridIsBold="false" pointCapturing="3" rightAngleStyle="1" gridType="3"/>
 </euclidianView>
 <kernel>
-\t<decimals val="2"/>
+\t<decimals val="1"/>
 \t<angleUnit val="degree"/>
 \t<algebraStyle val="0" spreadsheet="0"/>
 </kernel>
