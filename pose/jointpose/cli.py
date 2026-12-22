@@ -23,7 +23,9 @@ def _analyze(args) -> int:
         (out / f"{stem}_angles.json").write_text(to_json(an), encoding="utf-8")
         if args.meters_per_pixel:
             (out / f"{stem}.trc").write_text(to_trc(an, args.meters_per_pixel, args.units), encoding="utf-8")
-        (out / f"{v.stem}.kva").write_text(to_kva(an, timing=video_timing(v))[0], encoding="utf-8")
+        timing = video_timing(v)
+        (out / f"{v.stem}.kva").write_text(to_kva(an, timing=timing)[0], encoding="utf-8")
+        (out / f"{v.stem} - editar.kva").write_text(to_kva(an, timing=timing, style="edit")[0], encoding="utf-8")
         _write_geogebra(out, stem, an, args.body_mass, args.height, args.meters_per_pixel)
         if args.overlay:
             write_overlay(v, an, out / f"{stem}_overlay.mp4")

@@ -61,8 +61,9 @@ def analyze(video_path: str, out_dir: str, meters_per_pixel: Optional[float] = N
             person_box: Optional[list[float]] = None, person_label: Optional[str] = None) -> dict[str, Any]:
     """Detect the person in a video and write the whole-body analysis.
 
-    Writes into out_dir: angles CSV/JSON, a Kinovea .kva (trajectories per point, knee/elbow/neck
-    angles bound to them, so a person corrects only the wrong frames in Kinovea), joint coordinates,
+    Writes into out_dir: angles CSV/JSON, two Kinovea files: "<video>.kva" (clean stick figure,
+    angles and centre-of-mass trajectory; Kinovea loads it by itself when it sits next to the video)
+    and "<video> - editar.kva" (every joint trajectory visible, to correct wrong frames), joint coordinates,
     GeoGebra series and the physics table (plus TRC with meters_per_pixel, overlay video with overlay).
     Returns the summary; use get_angles for per-frame data.
 
@@ -83,7 +84,10 @@ def analyze(video_path: str, out_dir: str, meters_per_pixel: Optional[float] = N
     files = []
     (o / f"{stem}_angles.csv").write_text(to_csv(an), encoding="utf-8"); files.append(f"{stem}_angles.csv")
     (o / f"{stem}_angles.json").write_text(to_json(an), encoding="utf-8"); files.append(f"{stem}_angles.json")
-    (o / kva_name).write_text(to_kva(an, timing=video_timing(v))[0], encoding="utf-8"); files.append(kva_name)
+    timing = video_timing(v)
+    (o / kva_name).write_text(to_kva(an, timing=timing)[0], encoding="utf-8"); files.append(kva_name)
+    edit_name = kva_name[:-4] + " - editar.kva"
+    (o / edit_name).write_text(to_kva(an, timing=timing, style="edit")[0], encoding="utf-8"); files.append(edit_name)
     (o / f"{stem}_points.csv").write_text(points_csv(an), encoding="utf-8"); files.append(f"{stem}_points.csv")
     (o / f"{stem}_physics.csv").write_text(physics_csv(an, body_mass_kg=body_mass_kg, height_m=height_m, meters_per_pixel=meters_per_pixel), encoding="utf-8"); files.append(f"{stem}_physics.csv")
     (o / f"{stem}_geogebra_series.txt").write_text(ggb_series(an), encoding="utf-8"); files.append(f"{stem}_geogebra_series.txt")

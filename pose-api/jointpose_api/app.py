@@ -38,6 +38,7 @@ def health():
 def analyze(
     video: UploadFile = File(...),
     format: str = Form("json"),
+    kva_style: str = Form("view"),
     meters_per_pixel: Optional[float] = Form(None),
     units: str = Form("mm"),
     max_frames: Optional[int] = Form(None),
@@ -73,7 +74,7 @@ def analyze(
             if timing:
                 timing["file_name"] = Path(video.filename or "video").stem   # the user's file, not the temp copy
                 timing["full_path"] = video.filename or "video"
-            return Response(to_kva(an, timing=timing)[0], media_type="application/xml")
+            return Response(to_kva(an, timing=timing, style=kva_style)[0], media_type="application/xml")
         if fmt == "trc":
             try:
                 return PlainTextResponse(to_trc(an, meters_per_pixel, units), media_type="text/plain")

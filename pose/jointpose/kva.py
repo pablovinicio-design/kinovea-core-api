@@ -161,8 +161,23 @@ def video_timing(path) -> dict | None:
     return t
 
 
-def to_kva(an, name_prefix: str = "", timing: dict | None = None, windows_path: str | None = None) -> tuple[str, dict]:
-    """Build the .kva XML for an Analysis. Returns (xml_text, info).
+def to_kva(an, name_prefix: str = "", timing: dict | None = None, windows_path: str | None = None,
+           style: str = "view") -> tuple[str, dict]:
+    """Build a .kva for an Analysis. Returns (xml_text, info).
+
+    style "view" (default): a clean stick figure (Kinovea's BodyWithFeet posture) that follows
+    the person, the knee, elbow and neck angles, and the trajectory of the body centre of mass.
+    The per-joint trajectories that drive them are hidden. Best for watching and presenting.
+    style "edit": every joint trajectory visible and interactive, angles bound to them, so a
+    person can drag a wrong point and Kinovea recomputes the angle. Busier on screen.
+    """
+    if style == "view":
+        return to_kva_view(an, name_prefix=name_prefix, timing=timing, windows_path=windows_path)
+    return to_kva_edit(an, name_prefix=name_prefix, timing=timing, windows_path=windows_path)
+
+
+def to_kva_edit(an, name_prefix: str = "", timing: dict | None = None, windows_path: str | None = None) -> tuple[str, dict]:
+    """Build the editable .kva (all trajectories visible). Returns (xml_text, info).
 
     ``timing`` comes from ``video_timing``; without it frame numbers are written (see module notes).
     ``windows_path`` is written as FullPath when the video will be opened on another machine path.
@@ -288,4 +303,174 @@ def to_kva(an, name_prefix: str = "", timing: dict | None = None, windows_path: 
     if trackability_xml:
         parts += ["  <Trackability>", *trackability_xml, "  </Trackability>"]
     parts.append("</KinoveaVideoAnalysis>")
+    return "\n".join(parts) + "\n", info
+
+
+# Kinovea's built-in "BodyWithFeet" posture tool (Tools/DrawingTools/Custom/body_with_feet.xml).
+# Its 22 points, in order, and the model point each one follows. Side A is drawn as "R" and side B
+# as "L"; they are not true right and left (see jointpose.body).
+BODY_WITH_FEET_ID = "36f52e18-2b39-4699-849a-55f9e9ea6988"
+BODY_WITH_FEET = ["hip_mid", "hip_A", "knee_A", "ankle_A", "foot_index_A", "foot_index_A", "heel_A",
+                  "hip_B", "knee_B", "ankle_B", "foot_index_B", "foot_index_B", "heel_B",
+                  "shoulder_mid", "head", "nose", "shoulder_A", "elbow_A", "wrist_A",
+                  "shoulder_B", "elbow_B", "wrist_B"]
+VIEW_ANGLES = ("knee_A", "knee_B", "elbow_A", "elbow_B", "neck")
+
+
+def _header(body, timing, windows_path, ts):
+    return [
+        '<?xml version="1.0" encoding="utf-8"?>',
+        "<KinoveaVideoAnalysis>",
+        "  <FormatVersion>2.1</FormatVersion>",
+        *([f"  <OriginalFilename>{escape(timing['file_name'])}</OriginalFilename>",
+           f"  <FullPath>{escape(windows_path or timing['full_path'])}</FullPath>",
+           f"  <ByteLength>{timing['byte_length']}</ByteLength>"] if timing else []),
+        "  <Producer>jointpose (experimental, not Kinovea)</Producer>",
+        f"  <ImageSize>{body.width};{body.height}</ImageSize>",
+        f"  <AverageTimeStampsPerFrame>{timing['ts_per_frame'] if timing else 1}</AverageTimeStampsPerFrame>",
+        f"  <CaptureFramerate>{body.fps:.3f}</CaptureFramerate>",
+        f"  <FirstTimeStamp>{timing['first'] if timing else 0}</FirstTimeStamp>",
+        f"  <TimeOrigin>{ts(0)}</TimeOrigin>",
+    ]
+
+
+def _track(tid, name, first, filled, ts, visible, color, line_size=3, interactive=False):
+    pts = "\n".join(f"          <TrackPoint>{_f(x)};{_f(y)};{ts(first + i)};0</TrackPoint>"
+                    for i, (x, y) in enumerate(filled))
+    return f"""    <Track id="{tid}" name="{escape(name)}">
+      <TimePosition>{ts(first)}</TimePosition>
+      <IsVisible>{"true" if visible else "false"}</IsVisible>
+      <Visible>-1</Visible>
+      <Invisible>-1</Invisible>
+      <ExtraData>None</ExtraData>
+      <TrackPointList Count="{len(filled)}">
+{pts}
+      </TrackPointList>
+      <SeeFuture>false</SeeFuture>
+      <ShowTrackLabel>false</ShowTrackLabel>
+      <ShowKeyframeLabels>false</ShowKeyframeLabels>
+      <UseKeyframeColors>false</UseKeyframeColors>
+      <IsInteractiveTrack>{"true" if interactive else "false"}</IsInteractiveTrack>
+      <ShowRotationCircle>false</ShowRotationCircle>
+      <DrawingStyle>
+        <Color Key="color"><Value>{color}</Value></Color>
+        <LineSize Key="line size"><Value>{line_size}</Value></LineSize>
+      </DrawingStyle>
+    </Track>"""
+
+
+def to_kva_view(an, name_prefix: str = "", timing: dict | None = None, windows_path: str | None = None) -> tuple[str, dict]:
+    """Clean view: stick figure + angles + centre-of-mass trajectory (see ``to_kva``)."""
+    body = an.body
+    stamps = timing["timestamps"] if timing else None
+
+    def ts(frame: int) -> int:
+        if stamps is None:
+            return frame
+        if frame < len(stamps):
+            return stamps[frame]
+        return stamps[-1] + int(round((frame - len(stamps) + 1) * timing["ts_per_frame"]))
+
+    info = {"style": "view", "angles": [], "timestamps": "video" if timing else "frame numbers",
+            "verified_in_kinovea": False}
+    runs = {k: _interp_run(body.points[k]) for k in set(BODY_WITH_FEET) | {"body_com"} | {
+        p for a in VIEW_ANGLES for p in B.ANGLES[a]}}
+    if any(runs[k] is None for k in BODY_WITH_FEET):
+        missing = sorted(k for k in BODY_WITH_FEET if runs[k] is None)
+        info["missing_points"] = missing
+        return "\n".join(_header(body, timing, windows_path, ts) + ["</KinoveaVideoAnalysis>"]) + "\n", info
+    kf = min(runs[k][0] for k in BODY_WITH_FEET)
+
+    def pos_at(key, frame):
+        first, _, filled, _ = runs[key]
+        i = min(max(frame - first, 0), len(filled) - 1)
+        return filled[i]
+
+    tracks, keyframe_drawings, trackability = [], [], []
+    # Stick figure bound to one hidden track per posture point.
+    gid = str(uuid.uuid4())
+    posture_points, bindings = [], []
+    for idx, key in enumerate(BODY_WITH_FEET):
+        first, _, filled, _ = runs[key]
+        tid = str(uuid.uuid4())
+        tracks.append(_track(tid, f"{name_prefix}Esqueleto.{idx}", first, filled, ts, False, "255;255;255;255"))
+        p = pos_at(key, kf)
+        posture_points.append(f"            <Point>{_f(p[0])};{_f(p[1])}</Point>")
+        bindings.append(f"""      <TrackablePoint key="{idx}">
+        <TrackId>{tid}</TrackId>
+        <ReferenceTimestamp>{ts(kf)}</ReferenceTimestamp>
+        <ReferenceValue>{_f(p[0])};{_f(p[1])}</ReferenceValue>
+      </TrackablePoint>""")
+    keyframe_drawings.append(f"""        <GenericPosture id="{gid}" name="{escape(name_prefix)}Esqueleto">
+          <ToolId>{BODY_WITH_FEET_ID}</ToolId>
+          <Positions>
+{chr(10).join(posture_points)}
+          </Positions>
+          <InfosFading>
+            <Enabled>true</Enabled>
+            <Frames>20</Frames>
+            <AlwaysVisible>true</AlwaysVisible>
+            <UseDefault>false</UseDefault>
+          </InfosFading>
+        </GenericPosture>""")
+    trackability.append(f"""    <TrackableDrawing id="{gid}" name="{escape(name_prefix)}Esqueleto">
+{chr(10).join(bindings)}
+    </TrackableDrawing>""")
+
+    # Angles, each with its own hidden tracks (Kinovea binds a track to one drawing only).
+    for ang in VIEW_ANGLES:
+        pa_, po_, pb_ = B.ANGLES[ang]
+        if any(runs[k] is None for k in (pa_, po_, pb_)):
+            continue
+        pa_, pb_ = _interior_order(body, pa_, po_, pb_)
+        keys = {"o": po_, "a": pa_, "b": pb_}
+        aid = str(uuid.uuid4())
+        label = _ggb_name(ang, ANGLE_NAMES)
+        tids, pos = {}, {}
+        for p, k in keys.items():
+            first, _, filled, _ = runs[k]
+            tids[p] = str(uuid.uuid4())
+            tracks.append(_track(tids[p], f"{name_prefix}{label}.{p}", first, filled, ts, False, _color(ang)))
+            pos[p] = pos_at(k, kf)
+        info["angles"].append(ang)
+        keyframe_drawings.append(f"""        <Angle id="{aid}" name="{escape(name_prefix + label)}">
+          <PointO>{_f(pos['o'][0])};{_f(pos['o'][1])}</PointO>
+          <PointA>{_f(pos['a'][0])};{_f(pos['a'][1])}</PointA>
+          <PointB>{_f(pos['b'][0])};{_f(pos['b'][1])}</PointB>
+          <ReferenceTimestamp>{ts(kf)}</ReferenceTimestamp>
+          <Signed>false</Signed>
+          <CCW>true</CCW>
+          <Supplementary>false</Supplementary>
+          <ShowCircle>true</ShowCircle>
+          <DrawingStyle>
+            <Color Key="line color"><Value>{_color(ang)}</Value></Color>
+          </DrawingStyle>
+          <InfosFading>
+            <Enabled>true</Enabled>
+            <Frames>20</Frames>
+            <AlwaysVisible>true</AlwaysVisible>
+            <UseDefault>false</UseDefault>
+          </InfosFading>
+        </Angle>""")
+        tps = "\n".join(f"""      <TrackablePoint key="{p}">
+        <TrackId>{tids[p]}</TrackId>
+        <ReferenceTimestamp>{ts(kf)}</ReferenceTimestamp>
+        <ReferenceValue>{_f(pos[p][0])};{_f(pos[p][1])}</ReferenceValue>
+      </TrackablePoint>""" for p in keys)
+        trackability.append(f"""    <TrackableDrawing id="{aid}" name="{escape(name_prefix + label)}">
+{tps}
+    </TrackableDrawing>""")
+
+    # The one visible trajectory: the body centre of mass.
+    if runs["body_com"] is not None:
+        first, _, filled, _ = runs["body_com"]
+        tracks.append(_track(str(uuid.uuid4()), f"{name_prefix}Centro de masa", first, filled, ts, True,
+                             "255;250;200;40", line_size=2, interactive=True))
+        info["com_trajectory"] = True
+
+    parts = _header(body, timing, windows_path, ts)
+    parts += ["  <Keyframes>", f"    <Keyframe id=\"{uuid.uuid4()}\">", f"      <Timestamp>{ts(kf)}</Timestamp>",
+              "      <Drawings>", *keyframe_drawings, "      </Drawings>", "    </Keyframe>", "  </Keyframes>",
+              "  <Tracks>", *tracks, "  </Tracks>", "  <Trackability>", *trackability, "  </Trackability>",
+              "</KinoveaVideoAnalysis>"]
     return "\n".join(parts) + "\n", info
