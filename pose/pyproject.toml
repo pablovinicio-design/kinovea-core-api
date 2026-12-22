@@ -7,7 +7,7 @@ name = "jointpose"
 version = "0.1.0"
 description = "Whole-body joint angles, Kinovea annotations, GeoGebra commands and simple physics from video (MediaPipe Pose). Unofficial; not part of Kinovea."
 requires-python = ">=3.10"
-dependencies = ["numpy", "scipy", "opencv-python-headless"]
+dependencies = ["numpy", "scipy", "opencv-python-headless>=4.8,<5", "av"]
 
 [project.optional-dependencies]
 detector = ["mediapipe==0.10.21"]

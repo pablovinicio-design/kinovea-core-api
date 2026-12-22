@@ -37,6 +37,18 @@ python -m jointpose compare clip1.mp4 reference.json
 Output per video: `<stem>_angles.csv`, `<stem>_angles.json`, `<video name>.kva`, optional `.trc` (needs a scale) and
 overlay video, plus `summary.json`.
 
+## Video reading
+
+Videos are decoded with the FFmpeg that comes inside OpenCV and PyAV, so codec packs installed
+in Windows (K-Lite and the like) are neither needed nor used. Frame timestamps for Kinovea are
+read with PyAV (falls back to `ffprobe` if present).
+
+## Several people
+
+`jointpose preview VIDEO --out DIR` saves frames with numbered people boxes and a pixel grid.
+`jointpose analyze VIDEO --person-box x,y,w,h` analyses only that person and follows them.
+Small people are enlarged before detection, which also helps with low-resolution phone videos.
+
 ## What it measures
 
 Points (MediaPipe Pose): head (ears or nose), shoulders, elbows, wrists, hands, hips, knees,

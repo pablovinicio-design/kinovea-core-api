@@ -17,7 +17,7 @@ def _analyze(args) -> int:
     summaries = []
     for v in args.video:
         v = Path(v)
-        an = analyze_video(v, max_frames=args.max_frames)
+        an = analyze_video(v, max_frames=args.max_frames, person_box=args.person_box)
         stem = v.stem.replace(" ", "_")
         (out / f"{stem}_angles.csv").write_text(to_csv(an), encoding="utf-8")
         (out / f"{stem}_angles.json").write_text(to_json(an), encoding="utf-8")
@@ -45,6 +45,16 @@ def _write_geogebra(out, stem, an, body_mass=32.0, height=1.38, mpp=None):
     (out / f"{stem}_geogebra_frames.txt").write_text("\n".join(lines), encoding="utf-8")
 
 
+def _preview(args):
+    from .people import preview
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    for p in preview(args.video, frames=args.frames, count=args.count):
+        f = out / f"{Path(args.video).stem}_frame{p['frame']}.jpg"
+        f.write_bytes(p["jpeg"])
+        print(json.dumps({"frame": p["frame"], "image": str(f), "people": p["people"]}))
+
+
 def _compare(args) -> int:
     an = analyze_video(args.video, max_frames=args.max_frames)
     ref = json.loads(Path(args.reference).read_text(encoding="utf-8"))
@@ -62,9 +72,18 @@ def main(argv=None) -> int:
     a.add_argument("--units", choices=["m", "mm"], default="mm")
     a.add_argument("--overlay", action="store_true", help="also write a video with the legs drawn on it")
     a.add_argument("--max-frames", type=int)
+    a.add_argument("--person-box", type=lambda t: [float(x) for x in t.split(",")],
+                   help="x,y,w,h of the person to analyse in the first frame (when several people appear)")
     a.add_argument("--body-mass", type=float, default=32.0, help="kg, for the physics table (default: reference 10-year-old)")
     a.add_argument("--height", type=float, default=1.38, help="m, used to estimate the scale when --meters-per-pixel is not given")
     a.set_defaults(fn=_analyze)
+
+    pv = sub.add_parser("preview", help="save a few frames with a pixel grid and numbered people boxes")
+    pv.add_argument("video")
+    pv.add_argument("--out", default=".")
+    pv.add_argument("--frames", type=lambda t: [int(x) for x in t.split(",")])
+    pv.add_argument("--count", type=int, default=4)
+    pv.set_defaults(fn=_preview)
     c = sub.add_parser("compare", help="compare with hand measurements: JSON list of {frame, knee_deg}")
     c.add_argument("video")
     c.add_argument("reference")

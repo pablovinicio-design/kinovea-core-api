@@ -284,8 +284,12 @@ def mediapipe_detector(model_complexity: int = 1, min_detection_confidence: floa
 
 
 def analyze_video(path: str | Path, detector: Optional[Detector] = None, max_frames: Optional[int] = None,
-                  smooth_window: int = 7) -> Analysis:
-    """Read a video, detect the person in every frame and compute angles."""
+                  smooth_window: int = 7, person_box: Optional[Sequence[float]] = None) -> Analysis:
+    """Read a video, detect the person in every frame and compute angles.
+
+    ``person_box`` (x, y, width, height in pixels of the first frame) restricts the analysis to the
+    person inside it and follows them; use it when several people appear (see ``jointpose.people``).
+    """
     import cv2
 
     path = Path(path)
@@ -301,12 +305,16 @@ def analyze_video(path: str | Path, detector: Optional[Detector] = None, max_fra
     w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
     h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
     poses = []
+    run = det
+    if person_box is not None:
+        from .people import PersonFollower
+        run = PersonFollower(det, person_box)
     try:
         while max_frames is None or len(poses) < max_frames:
             ok, frame = cap.read()
             if not ok:
                 break
-            poses.append(det(frame))
+            poses.append(run(frame))
     finally:
         cap.release()
         if own and hasattr(det, "close"):
@@ -316,6 +324,8 @@ def analyze_video(path: str | Path, detector: Optional[Detector] = None, max_fra
     an = analyze_frames(poses, fps, w, h, video=str(path), smooth_window=smooth_window)
     if reported_fps <= 0:
         an.warnings.append("Video reports no frame rate; 30 fps assumed.")
+    if person_box is not None:
+        an.warnings.append(f"Analysis restricted to the person in box {list(person_box)} (first frame), followed through the video.")
     return an
 
 

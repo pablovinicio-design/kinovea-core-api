@@ -98,8 +98,6 @@ def test_video_timing_reads_a_real_file(tmp_path):
     import cv2
     import pytest
     from jointpose.kva import video_timing
-    if not shutil.which("ffprobe"):
-        pytest.skip("ffprobe not installed")
     path = tmp_path / "v.mp4"
     w = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"mp4v"), 25, (32, 32))
     for i in range(10):
@@ -107,3 +105,7 @@ def test_video_timing_reads_a_real_file(tmp_path):
     w.release()
     t = video_timing(path)
     assert t is not None and len(t["timestamps"]) == 10 and t["byte_length"] == path.stat().st_size
+    assert t["source"] == "pyav"
+    if shutil.which("ffprobe"):                       # both readers agree
+        from jointpose.kva import _timing_ffprobe
+        assert _timing_ffprobe(path)["timestamps"] == t["timestamps"]

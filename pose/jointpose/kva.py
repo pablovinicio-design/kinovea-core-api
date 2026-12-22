@@ -95,10 +95,28 @@ def _f(v: float) -> str:
     return f"{v:.2f}"
 
 
-def video_timing(path) -> dict | None:
-    """Timestamps Kinovea will use for each frame of ``path``, read with ffprobe. None if unavailable."""
+def _timing_pyav(path) -> dict | None:
+    """Frame timestamps with PyAV, which ships its own FFmpeg (no system codecs needed).
+
+    Runs in a child process: PyAV and OpenCV each load their own FFmpeg libraries, and
+    using both in one process can crash.
+    """
     import json
-    import os
+    import subprocess
+    import sys
+    try:
+        out = subprocess.run([sys.executable, "-m", "jointpose._timing", str(path)],
+                             capture_output=True, text=True, timeout=300)
+        if out.returncode != 0 or not out.stdout.strip():
+            return None
+        d = json.loads(out.stdout)
+        return d or None
+    except (subprocess.SubprocessError, OSError, ValueError):
+        return None
+
+
+def _timing_ffprobe(path) -> dict | None:
+    import json
     import shutil
     import subprocess
     exe = shutil.which("ffprobe")
@@ -121,10 +139,26 @@ def video_timing(path) -> dict | None:
         if not stamps or fps <= 0:
             return None
         return {"timestamps": stamps, "ts_per_frame": tps / fps, "first": max(int(round(start * tps)), 0),
-                "file_name": os.path.splitext(os.path.basename(str(path)))[0],
-                "full_path": os.path.abspath(str(path)), "byte_length": os.path.getsize(path)}
+                "source": "ffprobe"}
     except (subprocess.SubprocessError, OSError, ValueError, KeyError, json.JSONDecodeError):
         return None
+
+
+def video_timing(path) -> dict | None:
+    """Timestamps Kinovea will use for each frame of ``path``.
+
+    Tries PyAV first (pip package ``av``, bundles FFmpeg, works the same on Windows),
+    then ``ffprobe`` on the PATH. Returns None if neither can read the file; the .kva
+    then falls back to frame numbers. Codec packs installed in Windows (K-Lite and the
+    like) are not used: Kinovea, OpenCV and PyAV all decode with their own FFmpeg.
+    """
+    import os
+    t = _timing_pyav(path) or _timing_ffprobe(path)
+    if t is None:
+        return None
+    t.update({"file_name": os.path.splitext(os.path.basename(str(path)))[0],
+              "full_path": os.path.abspath(str(path)), "byte_length": os.path.getsize(path)})
+    return t
 
 
 def to_kva(an, name_prefix: str = "", timing: dict | None = None, windows_path: str | None = None) -> tuple[str, dict]:

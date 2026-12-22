@@ -6,8 +6,10 @@ only numbers, and everything runs locally.
 """
 from __future__ import annotations
 
+import base64
 import csv
 import json
+import os
 from pathlib import Path
 from typing import Any, Optional
 
@@ -20,6 +22,8 @@ from jointpose.kva import to_kva, video_timing
 from jointpose.geogebra import ggb_frame, ggb_series, gravity_work_between, physics_csv, points_csv
 from jointpose.core import analyze_video, compare_with_reference, to_csv, to_json, to_trc, write_overlay
 from jointpose.paths import VIDEO_EXT, allowed_roots, resolve_inside
+from jointpose.people import preview
+from mcp.types import ImageContent, TextContent
 
 mcp = MCPServer("jointpose")
 
@@ -53,26 +57,33 @@ def list_videos(folder: str) -> list[dict[str, Any]]:
 @_friendly
 def analyze(video_path: str, out_dir: str, meters_per_pixel: Optional[float] = None,
             overlay: bool = False, max_frames: Optional[int] = None,
-            body_mass_kg: float = 32.0, height_m: float = 1.38) -> dict[str, Any]:
+            body_mass_kg: float = 32.0, height_m: float = 1.38,
+            person_box: Optional[list[float]] = None, person_label: Optional[str] = None) -> dict[str, Any]:
     """Detect the person in a video and write the whole-body analysis.
 
-    Writes <name>_angles.csv, <name>_angles.json and <name>.kva into out_dir. The .kva is a
-    Kinovea annotation file with one trajectory per joint and knee angles bound to them, so a
-    person can open it in Kinovea and correct only the wrong frames (plus a TRC file when
-    meters_per_pixel is given, and an overlay video when overlay is true). Returns the
-    summary, not the per-frame data; use get_angles for that.
+    Writes into out_dir: angles CSV/JSON, a Kinovea .kva (trajectories per point, knee/elbow/neck
+    angles bound to them, so a person corrects only the wrong frames in Kinovea), joint coordinates,
+    GeoGebra series and the physics table (plus TRC with meters_per_pixel, overlay video with overlay).
+    Returns the summary; use get_angles for per-frame data.
 
-    Angles are 2D, valid for a fixed side-view camera, and NOT validated against Kinovea.
+    Several people in the video: call preview_frames first, look at the numbered boxes, then pass
+    person_box = [x, y, width, height] (video pixels, first frame) and a person_label; run once per person.
+    body_mass_kg and height_m: the person's values if known (ask the teacher; do not guess a child's
+    weight from the picture). Defaults are reference values for 10-year-olds.
+
+    Angles are 2D, valid for a fixed side-view camera, and NOT validated against a manual measurement.
     """
     v = resolve_inside(video_path)
     o = resolve_inside(out_dir, must_exist=False)
     o.mkdir(parents=True, exist_ok=True)
-    an = analyze_video(v, detector=_DETECTOR, max_frames=max_frames)
-    stem = v.stem.replace(" ", "_")
+    an = analyze_video(v, detector=_DETECTOR, max_frames=max_frames, person_box=person_box)
+    label = "".join(ch for ch in (person_label or "") if ch.isalnum() or ch in "-_")
+    stem = v.stem.replace(" ", "_") + (f"_{label}" if label else "")
+    kva_name = f"{v.stem}.kva" if not label else f"{v.stem} - {label}.kva"
     files = []
     (o / f"{stem}_angles.csv").write_text(to_csv(an), encoding="utf-8"); files.append(f"{stem}_angles.csv")
     (o / f"{stem}_angles.json").write_text(to_json(an), encoding="utf-8"); files.append(f"{stem}_angles.json")
-    (o / f"{v.stem}.kva").write_text(to_kva(an, timing=video_timing(v))[0], encoding="utf-8"); files.append(f"{v.stem}.kva")
+    (o / kva_name).write_text(to_kva(an, timing=video_timing(v))[0], encoding="utf-8"); files.append(kva_name)
     (o / f"{stem}_points.csv").write_text(points_csv(an), encoding="utf-8"); files.append(f"{stem}_points.csv")
     (o / f"{stem}_physics.csv").write_text(physics_csv(an, body_mass_kg=body_mass_kg, height_m=height_m, meters_per_pixel=meters_per_pixel), encoding="utf-8"); files.append(f"{stem}_physics.csv")
     (o / f"{stem}_geogebra_series.txt").write_text(ggb_series(an), encoding="utf-8"); files.append(f"{stem}_geogebra_series.txt")
@@ -81,6 +92,27 @@ def analyze(video_path: str, out_dir: str, meters_per_pixel: Optional[float] = N
     if overlay:
         write_overlay(v, an, o / f"{stem}_overlay.mp4"); files.append(f"{stem}_overlay.mp4")
     return {"summary": an.summary(), "files_written": files, "out_dir": str(o)}
+
+
+@mcp.tool()
+@_friendly
+def preview_frames(video_path: str, frames: Optional[list[int]] = None, count: int = 4) -> list:
+    """Look at the video: returns a few frames as images, with a pixel grid (every 100 px) and the
+    people found numbered in yellow boxes, plus the boxes as JSON. Use it to see who appears, pick
+    the person to analyse (person_box in analyze) and check camera angle and framing.
+    Frames default to `count` frames spread over the video. Boxes come from a simple detector:
+    if a person has no box, read their position from the grid and make the box yourself.
+    Set JOINTPOSE_NO_FRAMES=1 to disable this tool (no images leave the computer).
+    """
+    if os.environ.get("JOINTPOSE_NO_FRAMES"):
+        raise ToolError("Frame previews are disabled on this computer (JOINTPOSE_NO_FRAMES).")
+    v = resolve_inside(video_path)
+    shots = preview(v, frames=frames, count=max(1, min(count, 8)))
+    info = [{"frame": p["frame"], "people": p["people"]} for p in shots]
+    content: list = [TextContent(type="text", text=json.dumps({"video": v.name, "frames": info}))]
+    for p in shots:
+        content.append(ImageContent(type="image", data=base64.b64encode(p["jpeg"]).decode(), mime_type="image/jpeg"))
+    return content
 
 
 @mcp.tool()
