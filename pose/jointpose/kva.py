@@ -9,9 +9,11 @@ What the file contains
 * One Kinovea trajectory ("Track") per point of the whole-body model: head,
   shoulders, elbows, wrists, hands, hips, knees, ankles, heels, toes, and the
   derived shoulder and hip centres and body centre of mass.
-* One angle per joint (neck, shoulders, elbows, wrists, hips, knees, ankles)
-  bound to the three trajectories that define it, so Kinovea recomputes the
-  angle when a trajectory point is moved.
+* Angles bound to the trajectories that define them, so Kinovea recomputes the
+  angle when a trajectory point is moved. Kinovea allows each trajectory to be
+  bound to a single drawing, so only angles that share no point can be bound:
+  knees, elbows and neck. The other joint angles (hips, shoulders, ankles,
+  wrists) are in the CSV, GeoGebra and physics outputs.
 
 Format notes, taken from the Kinovea source (MetadataSerializer.cs,
 DrawingTrack.cs, DrawingTracker.cs, Keyframe.cs, DrawingAngle.cs):
@@ -41,6 +43,14 @@ _COLORS = {"A": "255;230;80;60", "B": "255;40;140;230", "C": "255;250;200;40"}
 
 def _color(key: str) -> str:
     return _COLORS.get(key[-1], _COLORS["C"]) if key.endswith(("_A", "_B")) else _COLORS["C"]
+
+
+ANGLE_PRIORITY = ("knee_A", "knee_B", "elbow_A", "elbow_B", "neck")
+
+
+def _angle_order():
+    rest = [a for a in B.ANGLES if a not in ANGLE_PRIORITY]
+    return [a for a in ANGLE_PRIORITY if a in B.ANGLES] + rest
 
 
 def _interp_run(xy: np.ndarray):
@@ -99,10 +109,20 @@ def to_kva(an, name_prefix: str = "") -> tuple[str, dict]:
 
     angles_xml, trackability_xml = [], []
     kf = 0 if first_frame is None else first_frame
-    for ang, (pa_, po_, pb_) in B.ANGLES.items():
+    used_tracks = set()
+    info["unbound_angles"] = []
+    for ang in _angle_order():
+        pa_, po_, pb_ = B.ANGLES[ang]
         keys = {"o": po_, "a": pa_, "b": pb_}
         if not all(k in track_ids for k in keys.values()):
             continue
+        # Kinovea binds a trajectory to one drawing only (TrackabilityManager keeps a
+        # track id -> drawing id map; a second binding throws). Skip angles that would
+        # reuse a trajectory; they are still in the CSV, GeoGebra and physics outputs.
+        if any(track_ids[k] in used_tracks for k in keys.values()):
+            info["unbound_angles"].append(ang)
+            continue
+        used_tracks.update(track_ids[k] for k in keys.values())
         label = _ggb_name(ang, ANGLE_NAMES)
         pos = {}
         for p, k in keys.items():

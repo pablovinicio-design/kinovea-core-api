@@ -64,8 +64,8 @@ mechanical efficiency. They need force plates or metabolic measurements.
 ## Output files (per video)
 
 - `<stem>_angles.csv`, `<stem>_angles.json`: knee and trunk angles (the original output).
-- `<video name>.kva`: Kinovea annotations. One trajectory per point and every joint angle bound to
-  its three trajectories. Load it in Kinovea (File > Load annotations) and drag the points that
+- `<video name>.kva`: Kinovea annotations. One trajectory per point, with angles bound to
+  its three trajectories (knees, elbows and neck: Kinovea binds a trajectory to one drawing only, so angles that share a point cannot all be bound). Load it in Kinovea (File > Load annotations) and drag the points that
   are off; Kinovea recomputes the angles. Gaps are filled by linear interpolation. **Not yet
   opened in the Kinovea desktop application.**
 - `<stem>_points.csv`: coordinates of every point, pixels, y axis up.

@@ -25,13 +25,18 @@ def test_kva_is_well_formed_and_has_tracks_angles_and_bindings():
         assert int(t.find("TrackPointList").get("Count")) == len(tps) == 20
         assert [int(tp.text.split(";")[2]) for tp in tps] == list(range(20))
     angles = root.findall("Keyframes/Keyframe/Drawings/Angle")
-    assert len(angles) == 13
+    assert len(angles) == 5
+    assert {a.get("name") for a in angles} == {"angRodillaA", "angRodillaB", "angCodoA", "angCodoB", "angCuello"}
     bound = root.findall("Trackability/TrackableDrawing")
     assert {b.get("id") for b in bound} == {a.get("id") for a in angles}
     for b in bound:
         keys = {tp.get("key"): tp.findtext("TrackId") for tp in b.findall("TrackablePoint")}
         assert set(keys) == {"o", "a", "b"} and set(keys.values()) <= ids
     assert info["verified_in_kinovea"] is False
+    # Kinovea throws if one trajectory is bound to two drawings
+    all_bound = [tp.findtext("TrackId") for tp in root.findall("Trackability/TrackableDrawing/TrackablePoint")]
+    assert len(all_bound) == len(set(all_bound))
+    assert "hip_A" in info["unbound_angles"]
 
 
 def test_kva_track_points_match_detected_positions():
