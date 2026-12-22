@@ -16,7 +16,7 @@ from fastapi.responses import PlainTextResponse, Response
 
 from jointpose import __version__
 from jointpose.core import analyze_video, to_csv, to_json, to_trc
-from jointpose.kva import to_kva
+from jointpose.kva import to_kva, video_timing
 from jointpose.paths import VIDEO_EXT
 
 MAX_UPLOAD_BYTES = int(os.environ.get("JOINTPOSE_MAX_UPLOAD_MB", "200")) * 1024 * 1024
@@ -69,7 +69,11 @@ def analyze(
         if fmt == "csv":
             return PlainTextResponse(to_csv(an), media_type="text/csv")
         if fmt == "kva":
-            return Response(to_kva(an)[0], media_type="application/xml")
+            timing = video_timing(path)
+            if timing:
+                timing["file_name"] = Path(video.filename or "video").stem   # the user's file, not the temp copy
+                timing["full_path"] = video.filename or "video"
+            return Response(to_kva(an, timing=timing)[0], media_type="application/xml")
         if fmt == "trc":
             try:
                 return PlainTextResponse(to_trc(an, meters_per_pixel, units), media_type="text/plain")

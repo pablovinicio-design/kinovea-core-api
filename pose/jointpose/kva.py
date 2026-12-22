@@ -17,11 +17,15 @@ What the file contains
 
 Format notes, taken from the Kinovea source (MetadataSerializer.cs,
 DrawingTrack.cs, DrawingTracker.cs, Keyframe.cs, DrawingAngle.cs):
-* Times are written as frame numbers with AverageTimeStampsPerFrame = 1 and
-  TimeOrigin = 0. The file names no video, so Kinovea treats it as coming from
-  another video context and maps "frame N after the time origin" onto the
-  opened video. If the user has moved the time origin in Kinovea, the
-  trajectories are shifted by the same amount.
+* Kinovea finds a trajectory point by its exact timestamp, so the file must use
+  the video's own timestamps (FFmpeg best_effort_timestamp in the stream time
+  base, as Kinovea's reader does). ``video_timing(path)`` reads them with
+  ffprobe. The file then names the video (file name and byte length), and
+  Kinovea uses the timestamps as they are. Phone videos often have a variable
+  frame rate, so frame numbers times an average interval do not match.
+* Without ffprobe the file falls back to frame numbers (AverageTimeStampsPerFrame
+  = 1) and no video name; Kinovea then remaps them, which only lines up for
+  constant frame rate videos.
 * Gaps of missing detections inside a trajectory are filled by linear
   interpolation, because a Kinovea trajectory has one point per frame.
 
@@ -89,9 +93,54 @@ def _f(v: float) -> str:
     return f"{v:.2f}"
 
 
-def to_kva(an, name_prefix: str = "") -> tuple[str, dict]:
-    """Build the .kva XML for an Analysis. Returns (xml_text, info)."""
-    tracks_xml, track_ids, info = [], {}, {"tracks": {}, "angles": [], "verified_in_kinovea": False}
+def video_timing(path) -> dict | None:
+    """Timestamps Kinovea will use for each frame of ``path``, read with ffprobe. None if unavailable."""
+    import json
+    import os
+    import shutil
+    import subprocess
+    exe = shutil.which("ffprobe")
+    if not exe:
+        return None
+    try:
+        out = subprocess.run(
+            [exe, "-v", "error", "-select_streams", "v:0", "-show_entries",
+             "frame=best_effort_timestamp:stream=time_base,avg_frame_rate,r_frame_rate:format=start_time",
+             "-of", "json", str(path)], capture_output=True, text=True, timeout=120, check=True).stdout
+        d = json.loads(out)
+        st = d["streams"][0]
+        num, den = (int(x) for x in st["time_base"].split("/"))
+        tps = den / num
+        fr = st.get("avg_frame_rate") or st.get("r_frame_rate") or "0/1"
+        fn, fd = (int(x) for x in fr.split("/"))
+        fps = fn / fd if fd else 0.0
+        stamps = [int(f["best_effort_timestamp"]) for f in d.get("frames", []) if "best_effort_timestamp" in f]
+        start = float(d.get("format", {}).get("start_time", 0) or 0)
+        if not stamps or fps <= 0:
+            return None
+        return {"timestamps": stamps, "ts_per_frame": tps / fps, "first": max(int(round(start * tps)), 0),
+                "file_name": os.path.splitext(os.path.basename(str(path)))[0],
+                "full_path": os.path.abspath(str(path)), "byte_length": os.path.getsize(path)}
+    except (subprocess.SubprocessError, OSError, ValueError, KeyError, json.JSONDecodeError):
+        return None
+
+
+def to_kva(an, name_prefix: str = "", timing: dict | None = None, windows_path: str | None = None) -> tuple[str, dict]:
+    """Build the .kva XML for an Analysis. Returns (xml_text, info).
+
+    ``timing`` comes from ``video_timing``; without it frame numbers are written (see module notes).
+    ``windows_path`` is written as FullPath when the video will be opened on another machine path.
+    """
+    tracks_xml, track_ids, info = [], {}, {"tracks": {}, "angles": [], "verified_in_kinovea": False,
+                                          "timestamps": "video" if timing else "frame numbers"}
+    stamps = timing["timestamps"] if timing else None
+
+    def ts(frame: int) -> int:
+        if stamps is None:
+            return frame
+        if frame < len(stamps):
+            return stamps[frame]
+        return stamps[-1] + int(round((frame - len(stamps) + 1) * timing["ts_per_frame"]))
     first_frame = None
     body = an.body
     for key in DRAW_POINTS:
@@ -105,10 +154,10 @@ def to_kva(an, name_prefix: str = "") -> tuple[str, dict]:
             track_ids[key] = tid
             info["tracks"][key] = {"first_frame": first, "last_frame": last, "interpolated_frames": n_filled}
             pts = "\n".join(
-                f"          <TrackPoint>{_f(x)};{_f(y)};{first + i};0</TrackPoint>"
+                f"          <TrackPoint>{_f(x)};{_f(y)};{ts(first + i)};0</TrackPoint>"
                 for i, (x, y) in enumerate(filled))
             tracks_xml.append(f"""    <Track id="{tid}" name="{escape(name_prefix + _ggb_name(key, POINT_NAMES))}">
-      <TimePosition>{first}</TimePosition>
+      <TimePosition>{ts(first)}</TimePosition>
       <IsVisible>true</IsVisible>
       <Visible>-1</Visible>
       <Invisible>-1</Invisible>
@@ -157,7 +206,7 @@ def to_kva(an, name_prefix: str = "") -> tuple[str, dict]:
           <PointO>{_f(pos['o'][0])};{_f(pos['o'][1])}</PointO>
           <PointA>{_f(pos['a'][0])};{_f(pos['a'][1])}</PointA>
           <PointB>{_f(pos['b'][0])};{_f(pos['b'][1])}</PointB>
-          <ReferenceTimestamp>{kf}</ReferenceTimestamp>
+          <ReferenceTimestamp>{ts(kf)}</ReferenceTimestamp>
           <Signed>false</Signed>
           <CCW>true</CCW>
           <Supplementary>false</Supplementary>
@@ -174,7 +223,7 @@ def to_kva(an, name_prefix: str = "") -> tuple[str, dict]:
         </Angle>""")
         tps = "\n".join(f"""      <TrackablePoint key="{p}">
         <TrackId>{track_ids[k]}</TrackId>
-        <ReferenceTimestamp>{kf}</ReferenceTimestamp>
+        <ReferenceTimestamp>{ts(kf)}</ReferenceTimestamp>
         <ReferenceValue>{_f(pos[p][0])};{_f(pos[p][1])}</ReferenceValue>
       </TrackablePoint>""" for p, k in keys.items())
         trackability_xml.append(f"""    <TrackableDrawing id="{aid}" name="{escape(name_prefix + label)}">
@@ -185,15 +234,18 @@ def to_kva(an, name_prefix: str = "") -> tuple[str, dict]:
         '<?xml version="1.0" encoding="utf-8"?>',
         "<KinoveaVideoAnalysis>",
         "  <FormatVersion>2.1</FormatVersion>",
+        *([f"  <OriginalFilename>{escape(timing['file_name'])}</OriginalFilename>",
+           f"  <FullPath>{escape(windows_path or timing['full_path'])}</FullPath>",
+           f"  <ByteLength>{timing['byte_length']}</ByteLength>"] if timing else []),
         "  <Producer>jointpose (experimental, not Kinovea)</Producer>",
         f"  <ImageSize>{body.width};{body.height}</ImageSize>",
-        "  <AverageTimeStampsPerFrame>1</AverageTimeStampsPerFrame>",
+        f"  <AverageTimeStampsPerFrame>{timing['ts_per_frame'] if timing else 1}</AverageTimeStampsPerFrame>",
         f"  <CaptureFramerate>{body.fps:.3f}</CaptureFramerate>",
-        "  <FirstTimeStamp>0</FirstTimeStamp>",
-        "  <TimeOrigin>0</TimeOrigin>",
+        f"  <FirstTimeStamp>{timing['first'] if timing else 0}</FirstTimeStamp>",
+        f"  <TimeOrigin>{ts(0)}</TimeOrigin>",
     ]
     if angles_xml:
-        parts += ["  <Keyframes>", f"    <Keyframe id=\"{uuid.uuid4()}\">", f"      <Timestamp>{kf}</Timestamp>",
+        parts += ["  <Keyframes>", f"    <Keyframe id=\"{uuid.uuid4()}\">", f"      <Timestamp>{ts(kf)}</Timestamp>",
                   "      <Drawings>", *angles_xml, "      </Drawings>", "    </Keyframe>", "  </Keyframes>"]
     if tracks_xml:
         parts += ["  <Tracks>", *tracks_xml, "  </Tracks>"]

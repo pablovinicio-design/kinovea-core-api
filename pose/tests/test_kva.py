@@ -76,3 +76,34 @@ def test_kinovea_angle_shows_interior_value():
         k = {tp.get("key"): inv[tracks[tp.findtext("TrackId")]] for tp in td.findall("TrackablePoint")}
         shown = _kinovea_sweep(an.body.points[k["o"]], an.body.points[k["a"]], an.body.points[k["b"]])
         assert np.allclose(shown, an.body.angles[names[td.get("name")]], atol=1e-6)
+
+
+def test_kva_uses_the_video_timestamps_when_known():
+    an = _an(n=6)
+    stamps = [0, 512, 1030, 1536, 2060, 2560]        # variable frame rate
+    timing = {"timestamps": stamps, "ts_per_frame": 512.0, "first": 0, "file_name": "clip",
+              "full_path": "C:/x/clip.mp4", "byte_length": 12345}
+    xml, info = to_kva(an, timing=timing)
+    root = ET.fromstring(xml)
+    assert root.findtext("ByteLength") == "12345" and root.findtext("OriginalFilename") == "clip"
+    assert root.findtext("AverageTimeStampsPerFrame") == "512.0"
+    t = root.find("Tracks/Track")
+    assert [int(tp.text.split(";")[2]) for tp in t.findall("TrackPointList/TrackPoint")] == stamps
+    assert root.findtext("Keyframes/Keyframe/Timestamp") == "0"
+    assert info["timestamps"] == "video"
+
+
+def test_video_timing_reads_a_real_file(tmp_path):
+    import shutil
+    import cv2
+    import pytest
+    from jointpose.kva import video_timing
+    if not shutil.which("ffprobe"):
+        pytest.skip("ffprobe not installed")
+    path = tmp_path / "v.mp4"
+    w = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"mp4v"), 25, (32, 32))
+    for i in range(10):
+        w.write(np.zeros((32, 32, 3), np.uint8))
+    w.release()
+    t = video_timing(path)
+    assert t is not None and len(t["timestamps"]) == 10 and t["byte_length"] == path.stat().st_size
