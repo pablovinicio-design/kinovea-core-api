@@ -4,15 +4,17 @@ The only data handed to GeoGebra are the joint coordinates measured by the detec
 per coordinate (pixels, y axis up), and the frame times. Everything else is a GeoGebra
 definition the class can read, change and explain:
 
-* slider ``n`` picks the frame; each joint is ``(Element(xRodillaA, n), Element(yRodillaA, n))``
-  scaled by ``escala``;
+* a few key postures (each knee most bent and most extended) are drawn side by side as stick
+  figures; slider ``cuadro_k`` is the video frame of figure k, and each joint is
+  ``(escala Element(xRodillaA, cuadro_k) + dx_k, escala (Element(yRodillaA, cuadro_k) - suelo))``;
 * ``escala`` (metres per pixel) = 0.246 x ``estatura`` / median shank length in pixels
   (Winter: shank = 0.246 of body height), computed in GeoGebra with ``Median`` and ``Sequence``;
-* knee angle = arccos of the dot product over the product of lengths;
-* rate of change = difference of angle over difference of time between frames ``n`` and ``n+1``;
+* knee angle: drawn on the figure with ``Angle`` and computed as arccos of the dot product over
+  the product of lengths;
+* rate of change = difference of angle over difference of time between consecutive figures;
 * shank weight ``W = 0.0465 masa g``, its components ``W cos(phi)`` and ``W sin(phi)``, the
   moment arm (horizontal distance from the shank centre of mass to the knee) and the torque;
-* work of gravity on the shank between frames ``n1`` and ``n2``: ``-m g (h2 - h1)``.
+* work of gravity on the shank between consecutive figures: ``-m g (h2 - h1)``.
 
 ``construction_commands`` returns the commands in order. ``to_ggb_script`` joins them for
 pasting into GeoGebra Classic's input bar (one per line, or wrapped in one ``Execute``).
@@ -41,9 +43,43 @@ def _num_list(values) -> str:
                           for v in values) + "}"
 
 
+SPACING = 1.0          # metres between the figures on the plane
+N_POSTURES = 4
+
+
+def _complete_frames(body) -> list[int]:
+    ok = np.ones(body.n_frames, dtype=bool)
+    for key in POINTS.values():
+        ok &= ~np.isnan(body.points[key]).any(axis=1)
+    return [int(i) for i in np.flatnonzero(ok)]
+
+
+def key_frames(an, k: int = N_POSTURES) -> list[int]:
+    """Frames worth drawing as figures: each knee at its most bent and most extended (0-based, in time order)."""
+    body = an.body
+    good = _complete_frames(body)
+    if not good:
+        return []
+    picks: list[int] = []
+    for key in ("knee_A", "knee_B"):
+        a = np.asarray(body.angles[key], dtype=float)
+        cand = [i for i in good if not np.isnan(a[i])]
+        for pick in (min, max):                       # most bent, most extended
+            rest = [i for i in cand if all(abs(i - j) >= 3 for j in picks)]
+            if rest:
+                picks.append(pick(rest, key=lambda i: a[i]))
+    for i in np.linspace(good[0], good[-1], k + 2)[1:-1].astype(int):      # fill if a knee was missing
+        i = min(good, key=lambda g: abs(g - i))
+        if len(picks) < k and all(abs(i - j) >= 3 for j in picks):
+            picks.append(i)
+    return sorted(picks[:k])
+
+
 def construction_commands(an, body_mass_kg: float = 32.0, height_m: float = 1.38) -> list[str]:
+    """GeoGebra commands: data lists, then one stick figure per key posture, then the maths on each figure."""
     body = an.body
     n = body.n_frames
+    frames = key_frames(an)
     cmds = []
     # 1. Data from the detector (the only input).
     cmds.append("t=" + "{" + ",".join(f"{i / body.fps:.4f}" for i in range(n)) + "}")
@@ -52,47 +88,42 @@ def construction_commands(an, body_mass_kg: float = 32.0, height_m: float = 1.38
         cmds.append(f"x{name}=" + _num_list(xy[:, 0]))
         cmds.append(f"y{name}=" + _num_list(body.height - xy[:, 1]))
     # 2. Parameters the class can change.
-    cmds += [f"n=Slider(1,{n},1)", f"masa={body_mass_kg}", f"estatura={height_m}", "g=9.81",
+    cmds += [f"masa={body_mass_kg}", f"estatura={height_m}", "g=9.81",
              "piernaPx=Median(Sequence(sqrt((Element(xRodillaA,k)-Element(xTobilloA,k))^2+(Element(yRodillaA,k)-Element(yTobilloA,k))^2),k,1,Length(t)))",
              "escala=0.246*estatura/piernaPx",
-             "suelo=Min(Join(yTobilloA,yTobilloB))"]
-    # 3. The skeleton at frame n, in metres, standing on y = 0 (the lowest ankle point is the ground).
-    for name in POINTS:
-        cmds.append(f"{name}=escala*(Element(x{name},n),Element(y{name},n)-suelo)")
-    for a, b in SEGMENTS:
-        cmds.append(f"s{a}{b}=Segment({a},{b})")
-    # 4. Mathematics. The angle-vs-time graph is drawn to the right of the body:
-    # x = xGrafico + time (s), y = angle / 100 (so 1.5 on the axis means 150 degrees).
-    cmds.append("xGrafico=escala*Max(Join(xCabeza,xHombro,xCaderaA,xCaderaB,xRodillaA,xRodillaB,xTobilloA,xTobilloB))+0.5")
-    for leg in ("A", "B"):
-        c, r, t_ = f"Cadera{leg}", f"Rodilla{leg}", f"Tobillo{leg}"
-        cmds.append(f"angRodilla{leg}=acos((({c}-{r})*({t_}-{r}))/(Distance({c},{r})*Distance({t_},{r})))/°")
-        cmds.append(
-            f"listaRodilla{leg}=Sequence(acos(((Element(x{c},k)-Element(x{r},k))*(Element(x{t_},k)-Element(x{r},k))"
-            f"+(Element(y{c},k)-Element(y{r},k))*(Element(y{t_},k)-Element(y{r},k)))"
-            f"/(sqrt((Element(x{c},k)-Element(x{r},k))^2+(Element(y{c},k)-Element(y{r},k))^2)"
-            f"*sqrt((Element(x{t_},k)-Element(x{r},k))^2+(Element(y{t_},k)-Element(y{r},k))^2)))/°,k,1,Length(t))")
-        cmds.append(f"graficoRodilla{leg}=Sequence((xGrafico+Element(t,k),Element(listaRodilla{leg},k)/100),k,1,Length(t))")
-        cmds.append(f"marcaRodilla{leg}=(xGrafico+Element(t,n),Element(listaRodilla{leg},n)/100)")
-        cmds.append(f"razonCambio{leg}=(Element(listaRodilla{leg},n+1)-Element(listaRodilla{leg},n))/(Element(t,n+1)-Element(t,n))")
-    cmds.append('tituloGrafico=Text("Ángulo de rodilla vs tiempo (eje y = ángulo/100)",(xGrafico,1.95))')
-    # 5. Physics of each shank (pierna).
-    cmds += ["mPierna=0.0465*masa", "W=mPierna*g"]
-    for leg in ("A", "B"):
-        r, t_ = f"Rodilla{leg}", f"Tobillo{leg}"
-        cmds += [
-            f"CMpierna{leg}={r}+0.433*({t_}-{r})",
-            f"phi{leg}=acos((({t_}-{r})*(0,-1))/Distance({r},{t_}))/°",
-            f"Wparalelo{leg}=W*cos(phi{leg}°)",
-            f"Wperpendicular{leg}=W*sin(phi{leg}°)",
-            f"brazo{leg}=abs(x(CMpierna{leg})-x({r}))",
-            f"torque{leg}=W*brazo{leg}",
-        ]
-    cmds += [f"n1=Slider(1,{n},1)", f"n2=Slider(1,{n},1)"]
-    for leg in ("A", "B"):
-        cmds.append(
-            f"trabajo{leg}=-mPierna*g*escala*((Element(yRodilla{leg},n2)+0.433*(Element(yTobillo{leg},n2)-Element(yRodilla{leg},n2)))"
-            f"-(Element(yRodilla{leg},n1)+0.433*(Element(yTobillo{leg},n1)-Element(yRodilla{leg},n1))))")
+             "suelo=Min(Join(yTobilloA,yTobilloB))",
+             "mPierna=0.0465*masa", "W=mPierna*g"]
+    # 3. One figure per posture. cuadro_k (a slider) is the video frame; the figure stands on y = 0
+    # and is moved sideways so that its hips sit at x = SPACING*(k-1).
+    for k, f in enumerate(frames, start=1):
+        c = f"cuadro_{k}"
+        cmds.append(f"{c}=Slider(1,{n},1)")
+        cmds.append(f"dx_{k}={SPACING * (k - 1):g}-escala*(Element(xCaderaA,{c})+Element(xCaderaB,{c}))/2")
+        for name in POINTS:
+            cmds.append(f"{name}_{k}=(escala*Element(x{name},{c})+dx_{k},escala*(Element(y{name},{c})-suelo))")
+        for a, b in SEGMENTS:
+            cmds.append(f"s{a}{b}_{k}=Segment({a}_{k},{b}_{k})")
+        for leg in ("A", "B"):
+            C, R, T = f"Cadera{leg}_{k}", f"Rodilla{leg}_{k}", f"Tobillo{leg}_{k}"
+            cmds.append(f"rodilla{leg}_{k}=Angle({C},{R},{T})")                     # the arc drawn on the figure
+            cmds.append(f"angRodilla{leg}_{k}=acos((({C}-{R})*({T}-{R}))/(Distance({C},{R})*Distance({T},{R})))/°")
+            cmds += [
+                f"CMpierna{leg}_{k}={R}+0.433*({T}-{R})",
+                f"phi{leg}_{k}=acos((({T}-{R})*(0,-1))/Distance({R},{T}))/°",
+                f"Wparalelo{leg}_{k}=W*cos(phi{leg}_{k}°)",
+                f"Wperpendicular{leg}_{k}=W*sin(phi{leg}_{k}°)",
+                f"brazo{leg}_{k}=abs(x(CMpierna{leg}_{k})-x({R}))",
+                f"torque{leg}_{k}=W*brazo{leg}_{k}",
+            ]
+        x0 = SPACING * (k - 1) - 0.4
+        cmds.append(f'titulo_{k}=Text("Postura {k}: cuadro "+{c}+",  t = "+Element(t,{c})+" s",({x0:g},-0.13))')
+        cmds.append(f'torques_{k}=Text("Torque pierna A: "+torqueA_{k}+" N·m,  B: "+torqueB_{k}+" N·m",({x0:g},-0.26))')
+    # 4. Between consecutive figures: rate of change of the knee angle and work of gravity on the shank.
+    for k in range(1, len(frames)):
+        j = k + 1
+        for leg in ("A", "B"):
+            cmds.append(f"razonCambio{leg}_{k}{j}=(angRodilla{leg}_{j}-angRodilla{leg}_{k})/(Element(t,cuadro_{j})-Element(t,cuadro_{k}))")
+            cmds.append(f"trabajo{leg}_{k}{j}=-mPierna*g*(y(CMpierna{leg}_{j})-y(CMpierna{leg}_{k}))")
     return cmds
 
 
@@ -110,25 +141,30 @@ def to_ggb_execute(an, **kw) -> str:
 COLORS = {"A": (194, 65, 12), "B": (15, 118, 110), "body": (60, 60, 70)}
 
 
+def _leg_of(label: str):
+    base = label.split("_")[0]
+    return "A" if base.endswith("A") else "B" if base.endswith("B") else None
+
+
 def _style(label: str, exp: str) -> tuple[str, str]:
-    """(expression type attribute, element XML) for the objects worth drawing; others are hidden."""
-    leg = "A" if label.endswith("A") else "B" if label.endswith("B") else None
-    r, g, b = COLORS.get(leg, COLORS["body"])
-    if label in POINTS or label.startswith("CMpierna"):
-        size = 3 if label in POINTS else 4
+    """(expression type attribute, element XML) for the objects worth drawing."""
+    base = label.split("_")[0]
+    r, g, b = COLORS.get(_leg_of(label), COLORS["body"])
+    color = f'<objColor r="{r}" g="{g}" b="{b}" alpha="0.25"/>'
+    if base in POINTS or base.startswith("CMpierna"):
+        size = 3 if base in POINTS else 2
         return "point", (f'<element type="point" label="{label}"><show object="true" label="false"/>'
-                         f'<objColor r="{r}" g="{g}" b="{b}" alpha="0"/><pointSize val="{size}"/></element>')
-    if label.startswith("marcaRodilla"):
-        return "point", (f'<element type="point" label="{label}"><show object="true" label="false"/>'
-                         f'<objColor r="{r}" g="{g}" b="{b}" alpha="0"/><pointSize val="7"/></element>')
+                         f'{color}<pointSize val="{size}"/></element>')
     if exp.startswith("Segment("):
-        side = "A" if "A" in label[1:] else "B" if "B" in label[1:] else None
+        side = "A" if "A" in base[1:] else "B" if "B" in base[1:] else None
         r, g, b = COLORS.get(side, COLORS["body"])
         return "", (f'<element type="segment" label="{label}"><show object="true" label="false"/>'
-                    f'<objColor r="{r}" g="{g}" b="{b}" alpha="0"/><lineStyle thickness="7" type="0"/></element>')
-    if label.startswith("graficoRodilla"):
-        return "", (f'<element type="list" label="{label}"><show object="true" label="false"/>'
-                    f'<objColor r="{r}" g="{g}" b="{b}" alpha="0"/><pointSize val="2"/></element>')
+                    f'<objColor r="{r}" g="{g}" b="{b}" alpha="0"/><lineStyle thickness="8" type="0"/></element>')
+    if exp.startswith("Angle("):
+        return "", (f'<element type="angle" label="{label}"><show object="true" label="true"/>{color}'
+                    f'<labelMode val="1"/><angleStyle val="1"/><arcSize val="30"/><lineStyle thickness="3" type="0"/></element>')
+    if exp.startswith("Text("):
+        return "", f'<element type="text" label="{label}"><show object="true" label="true"/><objColor r="40" g="40" b="40" alpha="0"/></element>'
     return "", ""
 
 
@@ -142,18 +178,16 @@ def to_ggb_xml(an, **kw) -> str:
     from xml.sax.saxutils import escape
     body = an.body
     n = body.n_frames
-    # Fit the view: body coordinates in metres (same scale formula as in GeoGebra) plus the graph.
+    frames = key_frames(an)
     kx, ky = body.points["knee_A"], body.points["ankle_A"]
     d = np.linalg.norm(kx - ky, axis=1)
     d = d[~np.isnan(d)]
     escala = 0.246 * kw.get("height_m", 1.38) / float(np.median(d)) if d.size else 0.004
-    xs = np.concatenate([body.points[k][:, 0] for k in POINTS.values()])
-    ys = np.concatenate([body.height - body.points[k][:, 1] for k in POINTS.values()])
     ground = np.nanmin(np.concatenate([body.height - body.points[k][:, 1] for k in ("ankle_A", "ankle_B")]))
-    ys = ys - ground
-    x0, x1 = np.nanmin(xs) * escala - 0.3, np.nanmax(xs) * escala + 0.5 + n / body.fps + 0.3
-    y0, y1 = min(0.0, np.nanmin(ys) * escala) - 0.2, max(1.9, np.nanmax(ys) * escala) + 0.2
-    width, height = 900, 600
+    top = np.nanmax(body.height - body.points["head"][:, 1]) - ground
+    x0, x1 = -0.7, SPACING * max(len(frames) - 1, 0) + 0.7
+    y0, y1 = -0.4, max(1.0, top * escala) + 0.45
+    width, height = 1000, 620
     scale = min(width / (x1 - x0), height / (y1 - y0))
     head = f"""<?xml version="1.0" encoding="utf-8"?>
 <geogebra format="5.0" app="classic">
@@ -174,9 +208,10 @@ def to_ggb_xml(an, **kw) -> str:
         label, exp = _split(cmd)
         if exp.startswith("Slider("):
             lo, hi, step = exp[len("Slider("):-1].split(",")
+            k = int(label.split("_")[1])
             parts.append(f"""<element type="numeric" label="{label}">
-\t<value val="{lo}"/>
-\t<slider min="{lo}" max="{hi}" width="300" x="20" y="{20 + 40 * ['n', 'n1', 'n2'].index(label) if label in ('n', 'n1', 'n2') else 20}" fixed="true" horizontal="true" showAlgebra="true" absoluteScreenLocation="true"/>
+\t<value val="{frames[k - 1] + 1}"/>
+\t<slider min="{lo}" max="{hi}" width="160" x="{20 + 200 * (k - 1)}" y="20" fixed="true" horizontal="true" showAlgebra="true" absoluteScreenLocation="true"/>
 \t<show object="true" label="true"/>
 \t<animation step="{step}" speed="1" type="0" playing="false"/>
 </element>
