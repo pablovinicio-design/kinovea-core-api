@@ -4,8 +4,8 @@ The only data handed to GeoGebra are the joint coordinates measured by the detec
 per coordinate (pixels, y axis up), and the frame times. Everything else is a GeoGebra
 definition the class can read, change and explain:
 
-* a few key postures (each knee most bent and most extended) are drawn side by side as stick
-  figures; slider ``cuadro_k`` is the video frame of figure k, and each joint is
+* the phases of one stride (apoyo, transición, despegue, transición, vuelo; see ``phases``) are
+  drawn side by side as stick figures; slider ``cuadro_k`` is the video frame of figure k, and each joint is
   ``(escala Element(xRodillaA, cuadro_k) + dx_k, escala (Element(yRodillaA, cuadro_k) - suelo_k))``;
 * ``escala`` (metres per pixel) = 0.246 x ``estatura`` / median shank length in pixels
   (Winter: shank = 0.246 of body height), computed in GeoGebra with ``Median`` and ``Sequence``;
@@ -76,11 +76,102 @@ def key_frames(an, k: int = N_POSTURES) -> list[int]:
     return sorted(picks[:k])
 
 
+def _direction(body) -> float:
+    """+1 if the runner moves towards +x in the image, -1 otherwise (toes point forward)."""
+    votes = []
+    for leg in ("A", "B"):
+        d = body.points[f"foot_index_{leg}"][:, 0] - body.points[f"heel_{leg}"][:, 0]
+        votes.append(d[~np.isnan(d)])
+    v = np.concatenate(votes)
+    if v.size and abs(np.median(v)) > 1:
+        return float(np.sign(np.median(v)))
+    d = body.points["nose"][:, 0] - (body.points["ear_l"][:, 0] + body.points["ear_r"][:, 0]) / 2
+    d = d[~np.isnan(d)]
+    return float(np.sign(np.median(d))) if d.size and np.median(d) != 0 else 1.0
+
+
+def phases(an) -> list[tuple[str, int]]:
+    """Running phases of one stride, as (name, 0-based frame), in time order.
+
+    Apoyo (support): one ankle under the hips and clearly lower than the other.
+    Despegue (take-off): afterwards, the same knee at its most extended with the ankle behind the hips.
+    Vuelo (flight): afterwards, the largest opening between the two thighs.
+    Between apoyo and despegue, and between despegue and vuelo, a transition figure (the middle frame).
+    Without a support frame in the video it starts at despegue; if no take-off is found either, it
+    falls back to each knee at its most bent and most extended. These are estimates from 2D points.
+    """
+    body = an.body
+    good = set(_complete_frames(body))
+    n = body.n_frames
+    if not good:
+        return []
+    fps = body.fps
+    sgn = _direction(body)
+    shank = np.nanmedian(np.linalg.norm(body.points["knee_A"] - body.points["ankle_A"], axis=1))
+    if not np.isfinite(shank) or shank <= 0:
+        shank = 1.0
+    hip = body.points["hip_mid"]
+    ank = {L: body.points[f"ankle_{L}"] for L in "AB"}
+    knee_ang = {L: np.asarray(body.angles[f"knee_{L}"], dtype=float) for L in "AB"}
+    other = {"A": "B", "B": "A"}
+
+    def fwd(L, i):          # ankle ahead (+) or behind (-) the hips, in shank lengths
+        return sgn * (ank[L][i, 0] - hip[i, 0]) / shank
+
+    def lower_by(L, i):     # how much lower this ankle is than the other (image y grows downwards)
+        return (ank[L][i, 1] - ank[other[L]][i, 1]) / shank
+
+    def ok(i):
+        return i in good and not np.isnan(knee_ang["A"][i]) and not np.isnan(knee_ang["B"][i])
+
+    def thigh_opening(i):
+        v = [body.points[f"knee_{L}"][i] - body.points[f"hip_{L}"][i] for L in "AB"]
+        c = np.dot(v[0], v[1]) / (np.linalg.norm(v[0]) * np.linalg.norm(v[1]))
+        return float(np.degrees(np.arccos(np.clip(c, -1, 1))))
+
+    def takeoff_after(L, start):
+        win = [i for i in range(start + 1, min(n, start + int(0.4 * fps) + 1)) if ok(i) and fwd(L, i) < 0]
+        return max(win, key=lambda i: knee_ang[L][i]) if win else None
+
+    def flight_after(start):
+        win = [i for i in range(start + 2, min(n, start + int(0.25 * fps) + 1)) if ok(i)]
+        return max(win, key=thigh_opening) if win else None
+
+    def middle(a, b):
+        mids = [i for i in range(a + 1, b) if ok(i)]
+        return min(mids, key=lambda i: abs(i - (a + b) / 2)) if mids else None
+
+    # 1. Full stride: support -> take-off -> flight.
+    for i in range(n):
+        if not ok(i):
+            continue
+        for L in "AB":
+            if lower_by(L, i) > 0.15 and abs(fwd(L, i)) < 0.35 and \
+                    all(not ok(j) or abs(fwd(L, j)) >= abs(fwd(L, i)) for j in (i - 1, i + 1) if 0 <= j < n):
+                d = takeoff_after(L, i)
+                v = flight_after(d) if d is not None else None
+                m1 = middle(i, d) if d is not None else None
+                m2 = middle(d, v) if v is not None else None
+                if None not in (d, v, m1, m2):
+                    return [("Apoyo", i), ("Transición", m1), ("Despegue", d), ("Transición", m2), ("Vuelo", v)]
+    # 2. No support in the video: take-off -> flight.
+    for i in sorted(good):
+        for L in "AB":
+            if ok(i) and fwd(L, i) < -0.5 and knee_ang[L][i] > 150 and lower_by(L, i) > 0:
+                v = flight_after(i)
+                m = middle(i, v) if v is not None else None
+                if v is not None and m is not None:
+                    return [("Despegue", i), ("Transición", m), ("Vuelo", v)]
+    # 3. Fallback.
+    return [(f"Postura {k}", f) for k, f in enumerate(key_frames(an), start=1)]
+
+
 def construction_commands(an, body_mass_kg: float = 32.0, height_m: float = 1.38) -> list[str]:
     """GeoGebra commands: data lists, then one stick figure per key posture, then the maths on each figure."""
     body = an.body
     n = body.n_frames
-    frames = key_frames(an)
+    named = phases(an)
+    frames = [f for _, f in named]
     cmds = []
     # 1. Data from the detector (the only input).
     cmds.append("t=" + "{" + ",".join(f"{i / body.fps:.4f}" for i in range(n)) + "}")
@@ -117,7 +208,7 @@ def construction_commands(an, body_mass_kg: float = 32.0, height_m: float = 1.38
                 f"torque{leg}_{k}=W*brazo{leg}_{k}",
             ]
         x0 = SPACING * (k - 1) - 0.45
-        cmds.append(f'titulo_{k}=Text("Postura {k}  (t = "+Element(t,{c})+" s)",({x0:g},-0.12))')
+        cmds.append(f'titulo_{k}=Text("{k}. {named[k - 1][0]}  (t = "+Element(t,{c})+" s)",({x0:g},-0.12))')
         cmds.append(f'torques_{k}=Text("Torque A: "+torqueA_{k}+"  B: "+torqueB_{k}+" N·m",({x0:g},-0.24))')
     # 4. Between consecutive figures: rate of change of the knee angle and work of gravity on the shank.
     for k in range(1, len(frames)):
@@ -179,7 +270,7 @@ def to_ggb_xml(an, **kw) -> str:
     from xml.sax.saxutils import escape
     body = an.body
     n = body.n_frames
-    frames = key_frames(an)
+    frames = [f for _, f in phases(an)]
     kx, ky = body.points["knee_A"], body.points["ankle_A"]
     d = np.linalg.norm(kx - ky, axis=1)
     d = d[~np.isnan(d)]

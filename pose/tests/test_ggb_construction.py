@@ -6,7 +6,7 @@ import zipfile
 import numpy as np
 
 from jointpose.core import analyze_frames
-from jointpose.ggb_construction import construction_commands, key_frames, to_ggb_file, to_ggb_xml
+from jointpose.ggb_construction import construction_commands, key_frames, phases, to_ggb_file, to_ggb_xml
 from fakes import pose
 
 
@@ -34,8 +34,8 @@ def test_ggb_file_is_a_valid_zip_with_parseable_xml(tmp_path):
     assert "angRodillaA_1" in labels and "trabajoB_12" in labels
     sliders = [e for e in root.iter("element") if e.find("slider") is not None]
     assert [e.get("label") for e in sliders] == [f"cuadro_{k}" for k in range(1, len(sliders) + 1)]
-    assert 2 <= len(sliders) <= 4
-    frames = key_frames(_an())
+    assert 2 <= len(sliders) <= 5
+    frames = [f for _, f in phases(_an())]
     assert [int(e.find("value").get("val")) for e in sliders] == [f + 1 for f in frames]
     assert root.find("kernel/angleUnit").get("val") == "degree"
 
@@ -57,3 +57,36 @@ def test_key_frames_are_distinct_complete_and_in_time_order():
     f = key_frames(an)
     assert f == sorted(f) and len(set(f)) == len(f) and len(f) == 4
     assert all(b - a >= 3 for a, b in zip(f, f[1:]))
+
+
+def _run_pose(i, period=20):
+    """A runner moving to +x: each leg 40 % of the stride on the ground, then a swing."""
+    p = lambda x, y: np.array([float(x), float(y)])
+    hip = p(300, 200)
+    out = {"nose": p(320, 60), "ear_l": p(300, 55), "ear_r": p(304, 55)}
+    for L, shift in (("l", 0.0), ("r", 0.5)):
+        ph = (i / period + shift) % 1.0
+        if ph < 0.4:                                    # stance: foot sweeps backwards on the ground
+            ax, ay, k = 60 - 350 * ph, 400, 25 * (1 - ph / 0.4)
+        else:                                           # swing: foot lifts and comes forward
+            s_ = (ph - 0.4) / 0.6
+            ax, ay, k = -80 + 140 * s_, 400 - 80 * np.sin(np.pi * s_), 70 * np.sin(np.pi * s_)
+        ankle = hip + p(ax, ay - 200)
+        knee = (hip + ankle) / 2 + p(k, 0)
+        out.update({f"hip_{L}": hip.copy(), f"knee_{L}": knee, f"ankle_{L}": ankle,
+                    f"heel_{L}": ankle + p(-8, 5), f"foot_index_{L}": ankle + p(20, 8)})
+        sh = p(300, 100)
+        out.update({f"shoulder_{L}": sh, f"elbow_{L}": sh + p(-10, 50), f"wrist_{L}": sh + p(10, 90),
+                    f"index_{L}": sh + p(12, 100)})
+    return out
+
+
+def test_phases_of_a_stride_in_order():
+    an = analyze_frames([_run_pose(i) for i in range(40)], 30, 640, 480)
+    ph = phases(an)
+    assert [n for n, _ in ph] == ["Apoyo", "Transición", "Despegue", "Transición", "Vuelo"]
+    f = [i for _, i in ph]
+    assert f == sorted(f) and len(set(f)) == 5
+    # take-off: the support leg is behind the hips and nearly straight
+    cmds = construction_commands(an)
+    assert any('Text("3. Despegue' in c for c in cmds)
