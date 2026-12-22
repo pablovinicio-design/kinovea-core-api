@@ -66,8 +66,10 @@ mechanical efficiency. They need force plates or metabolic measurements.
 - `<stem>_angles.csv`, `<stem>_angles.json`: knee and trunk angles (the original output).
 - `<video name>.kva`: Kinovea annotations. One trajectory per point, with angles bound to
   its three trajectories (knees, elbows and neck: Kinovea binds a trajectory to one drawing only, so angles that share a point cannot all be bound). Load it in Kinovea (File > Load annotations) and drag the points that
-  are off; Kinovea recomputes the angles. Gaps are filled by linear interpolation. **Not yet
-  opened in the Kinovea desktop application.**
+  are off; Kinovea recomputes the angles. Gaps are filled by linear interpolation. The file uses the
+  video's own timestamps (read with ffprobe), needed for variable frame rate phone videos.
+  Checked in Kinovea 2025.2: it loads, and the angles follow the runner with the same values as
+  the CSV. Correcting points by dragging was not tested yet.
 - `<stem>_points.csv`: coordinates of every point, pixels, y axis up.
 - `<stem>_geogebra_frames.txt`: one `Execute[{...}]` command per frame. Paste it into the GeoGebra
   Classic input bar to draw that frame: points, segments and joint angles.

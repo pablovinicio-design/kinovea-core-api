@@ -29,8 +29,10 @@ DrawingTrack.cs, DrawingTracker.cs, Keyframe.cs, DrawingAngle.cs):
 * Gaps of missing detections inside a trajectory are filled by linear
   interpolation, because a Kinovea trajectory has one point per frame.
 
-NOT VERIFIED: this file has not yet been opened in the Kinovea desktop
-application. Check it there before relying on it.
+Checked in Kinovea 2025.2 (Windows) on one phone video: the file loads, the
+trajectories and bound angles follow the runner frame by frame, and the angle
+values Kinovea shows match the CSV. Dragging points to correct them was not
+tested yet.
 """
 from __future__ import annotations
 
