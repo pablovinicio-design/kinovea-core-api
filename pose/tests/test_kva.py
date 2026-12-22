@@ -59,3 +59,20 @@ def test_kva_with_nobody_detected_has_no_drawings():
     xml, info = to_kva(_an(n=5, missing=set(range(5))))
     root = ET.fromstring(xml)
     assert root.find("Tracks") is None and root.find("Keyframes") is None and info["tracks"] == {}
+
+
+def test_kinovea_angle_shows_interior_value():
+    from jointpose.kva import _kinovea_sweep
+    an = _an()
+    root = ET.fromstring(to_kva(an)[0])
+    names = {"angRodillaA": "knee_A", "angRodillaB": "knee_B", "angCodoA": "elbow_A", "angCodoB": "elbow_B"}
+    tracks = {t.get("id"): t.get("name") for t in root.findall("Tracks/Track")}
+    inv = {"RodillaA": "knee_A", "CaderaA": "hip_A", "TobilloA": "ankle_A", "RodillaB": "knee_B", "CaderaB": "hip_B",
+           "TobilloB": "ankle_B", "CodoA": "elbow_A", "HombroA": "shoulder_A", "MunecaA": "wrist_A",
+           "CodoB": "elbow_B", "HombroB": "shoulder_B", "MunecaB": "wrist_B"}
+    for td in root.findall("Trackability/TrackableDrawing"):
+        if td.get("name") not in names:
+            continue
+        k = {tp.get("key"): inv[tracks[tp.findtext("TrackId")]] for tp in td.findall("TrackablePoint")}
+        shown = _kinovea_sweep(an.body.points[k["o"]], an.body.points[k["a"]], an.body.points[k["b"]])
+        assert np.allclose(shown, an.body.angles[names[td.get("name")]], atol=1e-6)

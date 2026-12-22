@@ -48,6 +48,26 @@ def _color(key: str) -> str:
 ANGLE_PRIORITY = ("knee_A", "knee_B", "elbow_A", "elbow_B", "neck")
 
 
+def _kinovea_sweep(o, a, b):
+    """Angle Kinovea shows for an unsigned, counter-clockwise angle drawing (SweepAngle.Update)."""
+    def absolute(p):
+        ang = np.arctan2(o[:, 1] - p[:, 1], p[:, 0] - o[:, 0])
+        return np.degrees(np.where(ang > 0, 2 * np.pi - ang, -ang))
+    oa, ob = absolute(b), absolute(a)
+    return np.where(ob > oa, ob - oa, 360 - oa + ob)
+
+
+def _interior_order(body, pa_, po_, pb_):
+    """Order the two end points so Kinovea's unsigned angle is the interior one (<= 180)
+    in most frames. The bend direction does not change within a clip filmed from one side."""
+    o, a, b = body.points[po_], body.points[pa_], body.points[pb_]
+    ok = ~(np.isnan(o).any(1) | np.isnan(a).any(1) | np.isnan(b).any(1))
+    if not ok.any():
+        return pa_, pb_
+    s1 = _kinovea_sweep(o[ok], a[ok], b[ok])
+    return (pa_, pb_) if np.mean(s1 <= 180) >= 0.5 else (pb_, pa_)
+
+
 def _angle_order():
     rest = [a for a in B.ANGLES if a not in ANGLE_PRIORITY]
     return [a for a in ANGLE_PRIORITY if a in B.ANGLES] + rest
@@ -113,6 +133,7 @@ def to_kva(an, name_prefix: str = "") -> tuple[str, dict]:
     info["unbound_angles"] = []
     for ang in _angle_order():
         pa_, po_, pb_ = B.ANGLES[ang]
+        pa_, pb_ = _interior_order(body, pa_, po_, pb_)
         keys = {"o": po_, "a": pa_, "b": pb_}
         if not all(k in track_ids for k in keys.values()):
             continue
