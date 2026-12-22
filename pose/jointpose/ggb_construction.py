@@ -187,7 +187,7 @@ def to_ggb_xml(an, **kw) -> str:
     tops = [(body.height - body.points["head"][f, 1]) - min(body.height - body.points["ankle_A"][f, 1],
                                                                body.height - body.points["ankle_B"][f, 1]) for f in frames]
     top = max(tops) if tops else 1.0
-    x0, x1 = -0.7, SPACING * max(len(frames) - 1, 0) + 0.7
+    x0, x1 = -1.1, SPACING * max(len(frames) - 1, 0) + 0.9
     y0, y1 = -0.4, max(1.0, top * escala) + 0.45
     width, height = 1000, 620
     scale = min(width / (x1 - x0), height / (y1 - y0))

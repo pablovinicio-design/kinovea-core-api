@@ -77,13 +77,16 @@ mechanical efficiency. They need force plates or metabolic measurements.
 
 ## GeoGebra file (`<stem>.ggb`)
 
-The joint coordinates measured in the video are the only data in the file. GeoGebra computes
-everything else with formulas visible in its algebra view: the scale (0.246 x height / median shank
-length), the skeleton at frame `n` (slider), each knee angle (arccos of the dot product over the
-product of lengths), the angle-vs-time graph, the rate of change between frames, the shank weight
-and its components, the moment arm, the torque, and the work of gravity between frames `n1` and
-`n2`. Mass and height are numbers in the file that the class can change. Checked in GeoGebra
-Classic (web): it loads, every object is defined, and the knee angles match the CSV.
+The joint coordinates measured in the video are the only data in the file. GeoGebra draws four
+key postures side by side as stick figures (each knee at its most bent and most extended); slider
+`cuadro_k` is the video frame of figure k and can be moved to any other frame. Each figure stands
+on its own lowest ankle. GeoGebra computes everything else with formulas visible in its algebra
+view: the scale (0.246 x height / median shank length), each knee angle (drawn as an arc, and as
+arccos of the dot product over the product of lengths), the shank weight and its components, the
+moment arm and the torque on each figure, and between consecutive figures the rate of change of
+the knee angle and the work of gravity on the shank. Mass and height are numbers the class can
+change. Checked in GeoGebra Classic (web): it loads, every object is defined, and the knee angles
+match the CSV.
 
 ## Output files (per video)
 
