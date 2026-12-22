@@ -23,6 +23,8 @@ from typing import Callable, Iterable, Optional, Sequence
 
 import numpy as np
 
+from .paths import cv2_path
+
 # A detector takes a BGR frame (H x W x 3 uint8) and returns None when nobody
 # is found, or a dict of 2D pixel points with these keys.
 LANDMARKS = (
@@ -297,7 +299,7 @@ def analyze_video(path: str | Path, detector: Optional[Detector] = None, max_fra
         raise FileNotFoundError(path)
     own = detector is None
     det = detector or mediapipe_detector()
-    cap = cv2.VideoCapture(str(path))
+    cap = cv2.VideoCapture(cv2_path(path))
     if not cap.isOpened():
         raise ValueError(f"Cannot open video: {path}")
     reported_fps = cap.get(cv2.CAP_PROP_FPS) or 0.0
@@ -333,8 +335,8 @@ def write_overlay(video: str | Path, analysis: Analysis, out_path: str | Path) -
     """Write a copy of the video with the tracked legs and trunk drawn on it."""
     import cv2
 
-    cap = cv2.VideoCapture(str(video))
-    out = cv2.VideoWriter(str(out_path), cv2.VideoWriter_fourcc(*"mp4v"), analysis.fps,
+    cap = cv2.VideoCapture(cv2_path(video))
+    out = cv2.VideoWriter(cv2_path(out_path, for_writing=True), cv2.VideoWriter_fourcc(*"mp4v"), analysis.fps,
                           (analysis.width, analysis.height))
     colors = {"A": (60, 60, 255), "B": (255, 120, 40)}
     for i in range(analysis.n_frames):

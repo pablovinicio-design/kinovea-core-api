@@ -27,3 +27,28 @@ def resolve_inside(path: str | os.PathLike, must_exist: bool = True) -> Path:
                 raise FileNotFoundError(str(p))
             return p
     raise PermissionError(f"{p} is outside the allowed folders. Set JOINTPOSE_ROOTS to change them.")
+
+
+def cv2_path(path, for_writing: bool = False) -> str:
+    """A path OpenCV can open on Windows.
+
+    OpenCV's video I/O takes narrow (ANSI) paths on Windows, so a folder such as
+    "C:\\Users\\Pablo Montaño\\Desktop" fails. There we pass the 8.3 short path instead
+    (for a file to write, the empty file is created first so it has one). Elsewhere, or
+    when the path is plain ASCII, the path is returned unchanged.
+    """
+    import os
+    import sys
+    p = str(path)
+    if sys.platform != "win32" or p.isascii():
+        return p
+    try:
+        import ctypes
+        if for_writing and not os.path.exists(p):
+            open(p, "wb").close()
+        buf = ctypes.create_unicode_buffer(32768)
+        n = ctypes.windll.kernel32.GetShortPathNameW(p, buf, len(buf))
+        short = buf.value if 0 < n < len(buf) else ""
+        return short if short and short.isascii() else p
+    except Exception:
+        return p

@@ -18,6 +18,8 @@ from typing import Optional, Sequence
 
 import numpy as np
 
+from .paths import cv2_path
+
 
 def _clip_box(box, w, h):
     x, y, bw, bh = (float(v) for v in box)
@@ -103,7 +105,7 @@ def read_frames(path, frames: Sequence[int]) -> dict:
     import cv2
     want = sorted(set(int(f) for f in frames))
     out = {}
-    cap = cv2.VideoCapture(str(path))
+    cap = cv2.VideoCapture(cv2_path(path))
     try:
         i = 0
         while want and i <= want[-1]:
@@ -120,7 +122,7 @@ def read_frames(path, frames: Sequence[int]) -> dict:
 
 def frame_count(path) -> int:
     import cv2
-    cap = cv2.VideoCapture(str(path))
+    cap = cv2.VideoCapture(cv2_path(path))
     n = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
     cap.release()
     return n
