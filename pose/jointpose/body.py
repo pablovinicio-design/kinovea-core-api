@@ -224,6 +224,11 @@ def physics(body: Body, body_mass_kg: float = DEFAULT_BODY_MASS_KG, height_m: fl
               "g": G, "segment_table": "Winter (adult values, approximate for children)",
               "note": "Reference values, not measured. 2D, fixed side-view camera assumed. Not validated against Kinovea."}
     m_to = mpp if mpp else float("nan")
+    # Heights are measured from the ground, taken as the lowest foot point seen in the clip.
+    feet = np.concatenate([body.points[f"{k}_{s}"][:, 1] for s in ("A", "B") for k in ("ankle", "heel", "foot_index")])
+    feet = feet[~np.isnan(feet)]
+    ground_y = float(feet.max()) if feet.size else float(body.height)
+    params["height_reference"] = "lowest foot point in the clip (ground)"
     out = {}
     for seg, (p, d, frac, f) in SEGMENTS.items():
         P, D = body.points[p], body.points[d]
@@ -234,7 +239,7 @@ def physics(body: Body, body_mass_kg: float = DEFAULT_BODY_MASS_KG, height_m: fl
         W = m * G
         com = segment_com(body, seg)
         arm = np.abs(com[:, 0] - P[:, 0]) * m_to                       # horizontal distance to the pivot
-        h = (body.height - com[:, 1]) * m_to
+        h = (ground_y - com[:, 1]) * m_to
         work = np.full(body.n_frames, np.nan)
         work[1:] = -m * G * (h[1:] - h[:-1])
         out[seg] = {
@@ -245,7 +250,7 @@ def physics(body: Body, body_mass_kg: float = DEFAULT_BODY_MASS_KG, height_m: fl
             "com_speed_m_s": _central_speed(com, body.fps, m_to), "com_height_m": h, "gravity_work_J": work,
         }
     com = body.points["body_com"]
-    h = (body.height - com[:, 1]) * m_to
+    h = (ground_y - com[:, 1]) * m_to
     vz = np.full(body.n_frames, np.nan)
     if body.n_frames >= 3:
         vz[1:-1] = (h[2:] - h[:-2]) * body.fps / 2.0

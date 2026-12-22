@@ -48,13 +48,15 @@ Joint angles (interior, 180 = straight): neck, shoulders, elbows, wrists, hips, 
 Segments (Winter's table, adult values, approximate for children): head, trunk, upper arms,
 forearms, hands, thighs, shanks, feet. For each one, per frame: angle from the vertical, weight
 split along and across the segment (N), gravity torque about its proximal joint and moment arm,
-centre-of-mass speed and height, work of gravity since the previous frame (J). For the whole
+centre-of-mass speed and height above the ground (the lowest foot point in the clip), work of gravity since the previous frame (J). For the whole
 body: centre-of-mass speed, height, vertical velocity and work of gravity. Every joint angle also
 gets its angular velocity (deg/s).
 
 Body mass (32 kg) and height (1.38 m) default to reference values for 10-year-olds
 (`--body-mass`, `--height`). The scale is estimated from shank length = 0.246 x height unless
 `--meters-per-pixel` is given. The values used are written at the top of the physics CSV.
+
+Speeds are relative to the camera: if the camera pans to follow the runner, they are not speeds over the ground.
 
 Not computed on purpose: ground reaction forces, muscle forces, joint reaction forces and
 mechanical efficiency. They need force plates or metabolic measurements.
