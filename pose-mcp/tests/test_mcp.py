@@ -37,6 +37,7 @@ def test_mcp_tools_in_memory(video, tmp_path, monkeypatch):
             assert s["frames"] == 20 and s["validated_against_kinovea"] is False
             assert any(f.endswith(".kva") for f in r.structured_content["files_written"])
             assert any(f.endswith("_physics.csv") for f in r.structured_content["files_written"])
+            assert any(f.endswith(".ggb") for f in r.structured_content["files_written"])
             r = await c.call_tool("geogebra_frame", {"video_path": str(video), "frame": 2})
             assert not r.is_error and r.structured_content["command"].startswith("Execute[{")
             r = await c.call_tool("preview_frames", {"video_path": str(video), "count": 2})

@@ -23,6 +23,7 @@ from jointpose.geogebra import ggb_frame, ggb_series, gravity_work_between, phys
 from jointpose.core import analyze_video, compare_with_reference, to_csv, to_json, to_trc, write_overlay
 from jointpose.paths import VIDEO_EXT, allowed_roots, resolve_inside
 from jointpose.people import preview
+from jointpose.ggb_construction import to_ggb_file
 from mcp.types import ImageContent, TextContent
 
 mcp = MCPServer("jointpose")
@@ -61,7 +62,10 @@ def analyze(video_path: str, out_dir: str, meters_per_pixel: Optional[float] = N
             person_box: Optional[list[float]] = None, person_label: Optional[str] = None) -> dict[str, Any]:
     """Detect the person in a video and write the whole-body analysis.
 
-    Writes into out_dir: angles CSV/JSON, two Kinovea files: "<video>.kva" (clean stick figure,
+    Writes into out_dir a GeoGebra file "<name>.ggb": the joint coordinates measured in the video
+    are its only data, and GeoGebra itself computes the scale, the angles, the rate of change, the
+    weight components, the torque and the work, with formulas the class can read (slider n = frame).
+    Also: angles CSV/JSON, two Kinovea files: "<video>.kva" (clean stick figure,
     angles and centre-of-mass trajectory; Kinovea loads it by itself when it sits next to the video)
     and "<video> - editar.kva" (every joint trajectory visible, to correct wrong frames), joint coordinates,
     GeoGebra series and the physics table (plus TRC with meters_per_pixel, overlay video with overlay).
@@ -91,6 +95,7 @@ def analyze(video_path: str, out_dir: str, meters_per_pixel: Optional[float] = N
     (o / f"{stem}_points.csv").write_text(points_csv(an), encoding="utf-8"); files.append(f"{stem}_points.csv")
     (o / f"{stem}_physics.csv").write_text(physics_csv(an, body_mass_kg=body_mass_kg, height_m=height_m, meters_per_pixel=meters_per_pixel), encoding="utf-8"); files.append(f"{stem}_physics.csv")
     (o / f"{stem}_geogebra_series.txt").write_text(ggb_series(an), encoding="utf-8"); files.append(f"{stem}_geogebra_series.txt")
+    to_ggb_file(an, o / f"{stem}.ggb", body_mass_kg=body_mass_kg, height_m=height_m); files.append(f"{stem}.ggb")
     if meters_per_pixel:
         (o / f"{stem}.trc").write_text(to_trc(an, meters_per_pixel), encoding="utf-8"); files.append(f"{stem}.trc")
     if overlay:

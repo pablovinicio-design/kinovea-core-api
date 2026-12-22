@@ -8,6 +8,7 @@ from pathlib import Path
 
 from .core import analyze_video, compare_with_reference, to_csv, to_json, to_trc, write_overlay
 from .kva import to_kva, video_timing
+from .ggb_construction import to_ggb_file
 from .geogebra import ggb_frame, ggb_series, physics_csv, points_csv
 
 
@@ -27,6 +28,7 @@ def _analyze(args) -> int:
         (out / f"{v.stem}.kva").write_text(to_kva(an, timing=timing)[0], encoding="utf-8")
         (out / f"{v.stem} - editar.kva").write_text(to_kva(an, timing=timing, style="edit")[0], encoding="utf-8")
         _write_geogebra(out, stem, an, args.body_mass, args.height, args.meters_per_pixel)
+        to_ggb_file(an, out / f"{stem}.ggb", body_mass_kg=args.body_mass, height_m=args.height)
         if args.overlay:
             write_overlay(v, an, out / f"{stem}_overlay.mp4")
         summaries.append(an.summary())
