@@ -95,7 +95,8 @@ def phases(an) -> list[tuple[str, int]]:
 
     Apoyo (support): one ankle under the hips and clearly lower than the other.
     Despegue (take-off): afterwards, the same knee at its most extended with the ankle behind the hips.
-    Vuelo (flight): afterwards, the largest opening between the two thighs.
+    Vuelo (flight): afterwards, both ankles at the same height before the other foot lands
+    (or, if they never cross in the window, the largest opening between the thighs).
     Between apoyo and despegue, and between despegue and vuelo, a transition figure (the middle frame).
     Without a support frame in the video it starts at despegue; if no take-off is found either, it
     falls back to each knee at its most bent and most extended. These are estimates from 2D points.
@@ -130,11 +131,17 @@ def phases(an) -> list[tuple[str, int]]:
         return float(np.degrees(np.arccos(np.clip(c, -1, 1))))
 
     def takeoff_after(L, start):
-        win = [i for i in range(start + 1, min(n, start + int(0.4 * fps) + 1)) if ok(i) and fwd(L, i) < 0]
+        win = [i for i in range(start + 1, min(n, start + int(0.4 * fps) + 1))
+               if ok(i) and fwd(L, i) < 0 and lower_by(L, i) > 0]
         return max(win, key=lambda i: knee_ang[L][i]) if win else None
 
-    def flight_after(start):
+    def flight_after(start, L):
+        # Both feet in the air: the take-off foot rises while the other comes down; the flight figure
+        # is where the two ankles reach the same height, before the other foot lands.
         win = [i for i in range(start + 2, min(n, start + int(0.25 * fps) + 1)) if ok(i)]
+        cross = [i for i in win if lower_by(L, i) <= 0]
+        if cross:
+            return cross[0]
         return max(win, key=thigh_opening) if win else None
 
     def middle(a, b):
@@ -149,7 +156,7 @@ def phases(an) -> list[tuple[str, int]]:
             if lower_by(L, i) > 0.15 and abs(fwd(L, i)) < 0.35 and \
                     all(not ok(j) or abs(fwd(L, j)) >= abs(fwd(L, i)) for j in (i - 1, i + 1) if 0 <= j < n):
                 d = takeoff_after(L, i)
-                v = flight_after(d) if d is not None else None
+                v = flight_after(d, L) if d is not None else None
                 m1 = middle(i, d) if d is not None else None
                 m2 = middle(d, v) if v is not None else None
                 if None not in (d, v, m1, m2):
@@ -158,7 +165,7 @@ def phases(an) -> list[tuple[str, int]]:
     for i in sorted(good):
         for L in "AB":
             if ok(i) and fwd(L, i) < -0.5 and knee_ang[L][i] > 150 and lower_by(L, i) > 0:
-                v = flight_after(i)
+                v = flight_after(i, L)
                 m = middle(i, v) if v is not None else None
                 if v is not None and m is not None:
                     return [("Despegue", i), ("Transición", m), ("Vuelo", v)]
