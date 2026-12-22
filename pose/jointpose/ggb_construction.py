@@ -60,7 +60,9 @@ def construction_commands(an, body_mass_kg: float = 32.0, height_m: float = 1.38
         cmds.append(f"{name}=escala*(Element(x{name},n),Element(y{name},n))")
     for a, b in SEGMENTS:
         cmds.append(f"s{a}{b}=Segment({a},{b})")
-    # 4. Mathematics.
+    # 4. Mathematics. The angle-vs-time graph is drawn to the right of the body:
+    # x = xGrafico + time (s), y = angle / 100 (so 1.5 on the axis means 150 degrees).
+    cmds.append("xGrafico=escala*Max(Join(xCabeza,xHombro,xCaderaA,xCaderaB,xRodillaA,xRodillaB,xTobilloA,xTobilloB))+0.5")
     for leg in ("A", "B"):
         c, r, t_ = f"Cadera{leg}", f"Rodilla{leg}", f"Tobillo{leg}"
         cmds.append(f"angRodilla{leg}=acos((({c}-{r})*({t_}-{r}))/(Distance({c},{r})*Distance({t_},{r})))/°")
@@ -69,7 +71,8 @@ def construction_commands(an, body_mass_kg: float = 32.0, height_m: float = 1.38
             f"+(Element(y{c},k)-Element(y{r},k))*(Element(y{t_},k)-Element(y{r},k)))"
             f"/(sqrt((Element(x{c},k)-Element(x{r},k))^2+(Element(y{c},k)-Element(y{r},k))^2)"
             f"*sqrt((Element(x{t_},k)-Element(x{r},k))^2+(Element(y{t_},k)-Element(y{r},k))^2)))/°,k,1,Length(t))")
-        cmds.append(f"graficoRodilla{leg}=Sequence((Element(t,k),Element(listaRodilla{leg},k)/100),k,1,Length(t))")
+        cmds.append(f"graficoRodilla{leg}=Sequence((xGrafico+Element(t,k),Element(listaRodilla{leg},k)/100),k,1,Length(t))")
+        cmds.append(f"marcaRodilla{leg}=(xGrafico+Element(t,n),Element(listaRodilla{leg},n)/100)")
         cmds.append(f"razonCambio{leg}=(Element(listaRodilla{leg},n+1)-Element(listaRodilla{leg},n))/(Element(t,n+1)-Element(t,n))")
     # 5. Physics of each shank (pierna).
     cmds += ["mPierna=0.0465*masa", "W=mPierna*g"]
@@ -100,3 +103,64 @@ def to_ggb_execute(an, **kw) -> str:
     """The whole construction as one ``Execute[{...}]`` command for the input bar."""
     cmds = construction_commands(an, **kw)
     return "Execute({" + ",".join('"' + c.replace('"', '""') + '"' for c in cmds) + "})"
+
+
+def _split(cmd: str) -> tuple[str, str]:
+    label, exp = cmd.split("=", 1)
+    return label, exp
+
+
+def to_ggb_xml(an, **kw) -> str:
+    """geogebra.xml for a .ggb file: every object is defined by its formula; GeoGebra computes the values."""
+    from xml.sax.saxutils import escape
+    body = an.body
+    n = body.n_frames
+    # Fit the view: body coordinates in metres (same scale formula as in GeoGebra) plus the graph.
+    kx, ky = body.points["knee_A"], body.points["ankle_A"]
+    d = np.linalg.norm(kx - ky, axis=1)
+    d = d[~np.isnan(d)]
+    escala = 0.246 * kw.get("height_m", 1.38) / float(np.median(d)) if d.size else 0.004
+    xs = np.concatenate([body.points[k][:, 0] for k in POINTS.values()])
+    ys = np.concatenate([body.height - body.points[k][:, 1] for k in POINTS.values()])
+    x0, x1 = np.nanmin(xs) * escala - 0.3, np.nanmax(xs) * escala + 0.5 + n / body.fps + 0.3
+    y0, y1 = min(0.0, np.nanmin(ys) * escala) - 0.2, max(1.9, np.nanmax(ys) * escala) + 0.2
+    width, height = 900, 600
+    scale = min(width / (x1 - x0), height / (y1 - y0))
+    head = f"""<?xml version="1.0" encoding="utf-8"?>
+<geogebra format="5.0" app="classic">
+<euclidianView>
+\t<size width="{width}" height="{height}"/>
+\t<coordSystem xZero="{-x0 * scale:.1f}" yZero="{y1 * scale:.1f}" scale="{scale:.3f}" yscale="{scale:.3f}"/>
+\t<evSettings axes="true" grid="true" gridIsBold="false" pointCapturing="3" rightAngleStyle="1" gridType="3"/>
+</euclidianView>
+<kernel>
+\t<decimals val="2"/>
+\t<angleUnit val="degree"/>
+\t<algebraStyle val="0" spreadsheet="0"/>
+</kernel>
+<construction title="BioMech-Art" author="jointpose" date="">
+"""
+    parts = [head]
+    for cmd in construction_commands(an, **kw):
+        label, exp = _split(cmd)
+        if exp.startswith("Slider("):
+            lo, hi, step = exp[len("Slider("):-1].split(",")
+            parts.append(f"""<element type="numeric" label="{label}">
+\t<value val="{lo}"/>
+\t<slider min="{lo}" max="{hi}" width="300" x="20" y="{20 + 40 * ['n', 'n1', 'n2'].index(label) if label in ('n', 'n1', 'n2') else 20}" fixed="true" horizontal="true" showAlgebra="true" absoluteScreenLocation="true"/>
+\t<show object="true" label="true"/>
+\t<animation step="{step}" speed="1" type="0" playing="false"/>
+</element>
+""")
+        else:
+            parts.append(f'<expression label="{label}" exp="{escape(exp, {chr(34): "&quot;"})}"/>\n')
+    parts.append("</construction>\n</geogebra>\n")
+    return "".join(parts)
+
+
+def to_ggb_file(an, path, **kw):
+    """Write a .ggb file (a zip with geogebra.xml) that opens in GeoGebra Classic, web or desktop."""
+    import zipfile
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("geogebra.xml", to_ggb_xml(an, **kw))
+    return path
